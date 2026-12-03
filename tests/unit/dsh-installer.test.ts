@@ -265,8 +265,9 @@ describe('buildDshCleanCommand', () => {
 describe('ensureDsh 安装 / 降级边界', () => {
   /**
    * 记录型假传输：`--version` 探针返回「当前已装版本」；含 `npm install` 的
-   * 命令视为安装命令——`failInstallFor` 命中的版本抛错模拟装不上，其余视为
-   * 成功并把「已装版本」更新为该候选。所有命令记入 {@link options.commands}。
+   * 命令视为安装命令——`failInstallFor` 命中的版本抛错模拟装不上（`installError`
+   * 可换成真实的 npm 报错原文），其余视为成功并把「已装版本」更新为该候选。
+   * 所有命令记入 {@link options.commands}，执行选项记入 {@link options.execOptions}。
    */
   function recordingTransport(options: {
     /** 安装前的 `dsh --version` 输出版本 */
@@ -275,14 +276,19 @@ describe('ensureDsh 安装 / 降级边界', () => {
     commands: string[];
     /** 这些版本的 npm install 模拟失败（降级链的核心用例） */
     failInstallFor?: readonly string[];
+    /** 模拟 npm install 失败时的错误原文（缺省为一句话的占位报错） */
+    installError?: string;
+    /** 记录每次 exec 的执行选项（校验代理环境注入） */
+    execOptions?: Array<Parameters<RemoteTransport['exec']>[1]>;
   }): RemoteTransport {
     let installed = options.probeVersion;
     return {
       hostAlias: 'myhost',
       isAlive: true,
       platform: { os: 'linux', arch: 'x64', rawOs: 'Linux', rawArch: 'x86_64' },
-      async exec(command: string) {
+      async exec(command: string, execOptions?: Parameters<RemoteTransport['exec']>[1]) {
         options.commands.push(command);
+        if (execOptions !== undefined) options.execOptions?.push(execOptions);
         if (command.includes('--version')) {
           return { stdout: `${installed}\n`, stderr: '', exitCode: 0 };
         }
@@ -291,6 +297,9 @@ describe('ensureDsh 安装 / 降级边界', () => {
           const candidate = match?.[1] ?? '';
           if (options.failInstallFor?.includes(candidate)) {
             throw new Error(`模拟 npm install ${candidate} 失败`);
+          }
+          if (options.installError !== undefined) {
+            throw new Error(options.installError);
           }
           installed = candidate;
           return { stdout: '', stderr: '', exitCode: 0 };
@@ -434,6 +443,133 @@ describe('ensureDsh 安装 / 降级边界', () => {
       3,
       '应只尝试前 3 个候选',
     );
+  });
+
+  it('失败上报带 npm 原文摘录，并识别远端 ~/.npmrc 的不可达代理', async () => {
+    const commands: string[] = [];
+    // 真实形态：传输层错误消息 = 命令预览 + npm stderr，npm 在 FetchError 里
+    // 带出实际连接的代理地址（远端 ~/.npmrc 残留 127.0.0.1:19828，无人监听）
+    const transport = recordingTransport({
+      probeVersion: '',
+      commands,
+      installError: 'WSL Ubuntu-22.04 上的命令返回 1：flock -w 900 -E 75 ...\n'
+        + 'npm error code ECONNREFUSED\n'
+        + 'npm error FetchError: request to https://registry.npmjs.org/@deepseek-ai%2fdsh failed, '
+        + 'reason: connect ECONNREFUSED 127.0.0.1:19828\n'
+        + "npm error If you are behind a proxy, please make sure that the 'proxy' config is set properly.",
+    });
+    const ctx: RemoteContext = { transport, paths: createRemotePaths('/home/youruser') };
+
+    await assert.rejects(
+      ensureDsh(ctx, {
+        version: '0.2.2-rc.5',
+        registryUrl: 'https://registry.npmjs.org',
+        nodeBinDir: '/bin',
+      }),
+      (error: unknown) => {
+        assert.ok(error instanceof Error, '应抛 Error');
+        assert.match(error.message, /上一次失败详情/, '必须带失败原文摘录');
+        assert.match(error.message, /ECONNREFUSED 127\.0\.0\.1:19828/, '必须保留 npm 的真实报错');
+        assert.match(error.message, /~\/\.npmrc/, '必须指向远端 npm 用户配置');
+        assert.match(error.message, /curl 直连/, '必须解释测速与安装口径不同');
+        return true;
+      },
+    );
+  });
+
+  it('失败地址正是本工具注入的代理时提示隧道，而不是让用户改 ~/.npmrc', async () => {
+    const commands: string[] = [];
+    const transport = recordingTransport({
+      probeVersion: '',
+      commands,
+      installError: '主机 myhost 上的命令返回 1：npm install --registry=https://registry.npmjs.org\n'
+        + 'npm error FetchError: request to https://registry.npmjs.org/@deepseek-ai%2fdsh failed, '
+        + 'reason: connect ECONNREFUSED 127.0.0.1:18890',
+    });
+    const ctx: RemoteContext = { transport, paths: createRemotePaths('/home/youruser') };
+
+    await assert.rejects(
+      ensureDsh(ctx, {
+        version: '0.2.2-rc.5',
+        registryUrl: 'https://registry.npmjs.org',
+        nodeBinDir: '/bin',
+        proxyUrl: 'http://127.0.0.1:18890',
+      }),
+      (error: unknown) => {
+        assert.ok(error instanceof Error, '应抛 Error');
+        assert.match(error.message, /代理隧道/, '地址与注入代理一致时应提示隧道断开');
+        assert.doesNotMatch(error.message, /~\/\.npmrc/, '不该把锅推给用户 npm 配置');
+        return true;
+      },
+    );
+  });
+
+  it('非回环地址的连接失败不误报成代理问题', async () => {
+    const commands: string[] = [];
+    const transport = recordingTransport({
+      probeVersion: '',
+      commands,
+      installError: '主机 myhost 上的命令返回 1：npm install --registry=https://registry.npmjs.org\n'
+        + 'npm error FetchError: request to https://registry.npmjs.org/@deepseek-ai%2fdsh failed, '
+        + 'reason: connect ECONNREFUSED 104.16.0.1:443',
+    });
+    const ctx: RemoteContext = { transport, paths: createRemotePaths('/home/youruser') };
+
+    await assert.rejects(
+      ensureDsh(ctx, {
+        version: '0.2.2-rc.5',
+        registryUrl: 'https://registry.npmjs.org',
+        nodeBinDir: '/bin',
+      }),
+      (error: unknown) => {
+        assert.ok(error instanceof Error, '应抛 Error');
+        assert.doesNotMatch(error.message, /~\/\.npmrc/, '直连 registry 失败不该提 npmrc 代理');
+        assert.doesNotMatch(error.message, /代理隧道/, '直连失败不该提代理隧道');
+        assert.match(error.message, /上一次失败详情/, '仍应带原文摘录');
+        return true;
+      },
+    );
+  });
+
+  it('注入代理时同时给 npm 配置层键，压过远端 ~/.npmrc 的 proxy', async () => {
+    const commands: string[] = [];
+    const execOptions: Array<Parameters<RemoteTransport['exec']>[1]> = [];
+    const transport = recordingTransport({ probeVersion: '', commands, execOptions });
+    const ctx: RemoteContext = { transport, paths: createRemotePaths('/home/youruser') };
+
+    await ensureDsh(ctx, {
+      version: '0.2.2-rc.5',
+      registryUrl: 'https://registry.npmjs.org',
+      nodeBinDir: '/bin',
+      proxyUrl: 'http://127.0.0.1:18890',
+    });
+
+    const install = execOptions.find(o => o?.env?.npm_config_proxy !== undefined);
+    assert.ok(install?.env !== undefined, '安装命令应带 npm 配置层代理键');
+    assert.equal(install.env.npm_config_proxy, 'http://127.0.0.1:18890');
+    assert.equal(install.env.npm_config_https_proxy, 'http://127.0.0.1:18890');
+    assert.equal(install.env.npm_config_noproxy, '127.0.0.1,localhost,::1', '回环排除清单同源');
+    assert.equal(install.env.http_proxy, 'http://127.0.0.1:18890', '普通代理键仍保留');
+    assert.equal(install.env.npm_config_cache, ctx.paths.npmCache, '缓存隔离不受影响');
+  });
+
+  it('未注入代理时不写任何代理键（有网机器零影响）', async () => {
+    const commands: string[] = [];
+    const execOptions: Array<Parameters<RemoteTransport['exec']>[1]> = [];
+    const transport = recordingTransport({ probeVersion: '', commands, execOptions });
+    const ctx: RemoteContext = { transport, paths: createRemotePaths('/home/youruser') };
+
+    await ensureDsh(ctx, {
+      version: '0.2.2-rc.5',
+      registryUrl: 'https://registry.npmjs.org',
+      nodeBinDir: '/bin',
+    });
+
+    for (const option of execOptions) {
+      const env = option?.env ?? {};
+      assert.equal(env.npm_config_proxy, undefined, '不得凭空注入代理');
+      assert.equal(env.http_proxy, undefined, '不得凭空注入代理');
+    }
   });
 });
 
