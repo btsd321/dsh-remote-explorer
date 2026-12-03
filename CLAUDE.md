@@ -135,6 +135,7 @@ pnpm run setup:hooks
 - **socket error**：必须在 destroy 之前挂 error 监听器，否则进程崩溃
 - **凭据**：远端 key 变量是代理令牌不是真实 key；令牌只在启动日志首行
 - **环境变量注入**：注入远端 dsh 的用户 env 键名必须过 `assertSafeEnvKeys`（键名不经 quote 直接拼进启动命令，非法键 = 命令注入）；`DSH_HOME`/`DSH_AGENTS_HOME`/`PATH` 是保留键禁配；合并顺序凭据占位最后（防被挤掉）；复用会话不补注入，要生效用 forceRestart
+- **npm 代理**：远端 `~/.npmrc` 的 `proxy`/`https-proxy` 压过普通 `http_proxy` 环境变量（npm 11 实测），注入 npm 代理必须用 `npm_config_proxy`/`npm_config_https_proxy`；镜像测速走 curl 直连、不读 npm 配置，测速通过不代表 npm 装得动；安装失败的上报必须带原文摘录（见 lessons 第 30 条）
 - **插件形态**：宿主产物必须 ESM；命令名匹配 `/^[a-z][a-z0-9_-]*$/`；defineTool 的 object 节点必须写 `additionalProperties`；路由只走已鉴权通道
 - **WSL**：detach 用 PowerShell `Start-Process -WindowStyle Hidden`，不能用 `setsid nohup &`；localhost forwarding 默认开启，openChannel 用 127.0.0.1 即可
 
