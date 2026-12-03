@@ -29,6 +29,17 @@
  *    npm 使用者的共享目录。隔离契约是「本工具在远端的一切落盘都在
  *    `~/.dsh-remote-explorer/btsd321/` 内、完全不触碰远端 `~/.dsh` 与 `~/.npm`」，
  *    对标 VS Code 的 `~/.vscode-server` 单根自治模型。
+ * 4. **远端用户级 `~/.npmrc` 仍会被 npm 读取，且它的 `proxy`/`https-proxy`
+ *    优先级高于普通代理环境变量。** 隔离契约只约束「不写」，读是 npm 自己的
+ *    行为：远端账号的 `~/.npmrc` 里若残留一个失效代理（实测案例：WSL 里写死
+ *    `http://127.0.0.1:19828`，而远端并没有进程监听该端口），每次 `npm install`
+ *    都被它带进 `ECONNREFUSED`，而镜像测速走 curl 直连、不读 npm 配置，于是
+ *    「测速选中官方源」与「安装失败」同时成立，用户看不到真因。npm 11 实测：
+ *    只有 `npm_config_proxy`/`npm_config_https_proxy` 这类 npm 前缀键进 npm 的
+ *    env 配置层、能压过 `~/.npmrc`，普通 `http_proxy`/`https_proxy` 仅在 npm
+ *    自己没有 proxy 配置时生效——故 {@link npmEnv} 注入代理时两组都给。失败
+ *    诊断（错误原文摘录 + 代理定向提示）见 {@link ensureDsh} 的错误分支，
+ *    背景见 docs/lessons.md 第 30 条。
  */
 
 import { RemoteError, toErrorMessage } from '../util/errors.js';
@@ -67,6 +78,15 @@ const NPM_TIMEOUT_MS = 120_000;
  * 缺口，又不会让引导无限退到远古版本。
  */
 const MAX_DSH_INSTALL_CANDIDATES = 3;
+
+/**
+ * 安装失败原文的上报摘录上限（字符）。
+ *
+ * 传输层的错误消息是「命令预览 + stderr 预览」的多行文本，整段塞进面板日志
+ * 会盖掉其他行；npm 的 FetchError 与 registry 地址都在前段，600 字符足够覆盖，
+ * 又不至于让日志难以阅读（诊断需求见 docs/lessons.md 第 30 条）。
+ */
+const ERROR_EXCERPT_LEN = 600;
 
 /** dsh 安装结果 */
 export interface DshInstallResult {
@@ -189,17 +209,67 @@ export async function ensureDsh(
     return { version: candidate, dshBin, installDir, reused: false };
   }
 
-  // 所有候选都失败：报最后一个错误，并列出已尝试的候选清单
+  // 所有候选都失败：上报「已尝试的候选清单 + 定向提示 + 最后一次失败的原文摘录」。
+  // 只报候选清单会把真因（npm 的 ECONNREFUSED、代理不可达、镜像 404）埋在
+  // cause 里——而 CLI 与面板都只展示 message，用户只能对着「安装失败」猜
+  // （实测踩过：远端 ~/.npmrc 的失效代理，见第 4 点与 docs/lessons.md 第 30 条）。
   const tried = candidates.join('、');
-  const hint = installLockHint(toErrorMessage(lastError));
+  const lastErrorMessage = toErrorMessage(lastError);
+  const hints = [installLockHint(lastErrorMessage), npmProxyHint(lastErrorMessage, options.proxyUrl)]
+    .filter((hint): hint is string => hint !== undefined)
+    .join('');
   throw new RemoteError(
     'EXEC_FAILED',
     `在主机 ${transport.hostAlias} 上安装 dsh 失败，已尝试候选：${tried}。`
-      + (hint !== undefined ? hint : '')
+      + hints
+      + (lastErrorMessage.length > 0 ? `\n上一次失败详情：${errorExcerpt(lastErrorMessage)}\n` : '')
       + '若报错形如 V8 内存分配失败或 SIGTRAP，通常是 Node 运行时在该架构上不稳定，'
       + '请用 dsh-remote-explorer doctor 检查 Node 稳定性自检结果',
     { cause: lastError, hostAlias: transport.hostAlias },
   );
+}
+
+/**
+ * 从安装失败原文识别「npm 走了不可达代理」并给出定向提示（纯函数，无 IO）。
+ *
+ * 判据是「回环地址 + 网络错误」两个条件同时成立：npm 的 FetchError 会带出
+ * 实际连接的地址（如 `connect ECONNREFUSED 127.0.0.1:19828`）。npm 直连失败时
+ * 这里出现的是 registry 的解析地址，不会是回环地址——回环只可能来自代理配置
+ * （客户端自建代理、或远端 `~/.npmrc`）。只凭 npm 那句 "behind a proxy" 判断
+ * 会把普通网络故障也误报成代理问题，故不采用。
+ *
+ * 地址与本工具注入的代理一致时提示「隧道可能已断开」；否则提示远端自己的
+ * npm 配置——这层区分很重要：让用户去改一个本来正确的隧道配置只会更迷惑。
+ *
+ * @param output - 安装失败的错误原文（含 npm stderr 与命令预览）
+ * @param proxyUrl - 本工具注入的代理 URL；undefined = 本工具未注入代理
+ * @returns 定向提示；不像代理不可达时返回 undefined
+ */
+function npmProxyHint(output: string, proxyUrl: string | undefined): string | undefined {
+  if (!/ECONNREFUSED|ETIMEDOUT|ECONNRESET|EHOSTUNREACH/i.test(output)) return undefined;
+  const match = /(127\.0\.0\.1|localhost|\[::1\]|::1):(\d{1,5})/i.exec(output);
+  if (match === null) return undefined;
+  const address = `${match[1]}:${match[2]}`;
+  if (proxyUrl !== undefined && proxyUrl !== '' && proxyUrl.includes(address)) {
+    return `（npm 连接本工具注入的代理 ${address} 失败：代理隧道可能已断开，`
+      + '请稍后重试；不使用代理模式时可在高级选项里关闭本地资源下载）';
+  }
+  return `（npm 经由 ${address} 上的代理访问 registry，但该代理在远端不可达；`
+    + '本工具没有注入这个代理——远端 `~/.npmrc` 里的 proxy/https-proxy 会覆盖普通代理环境变量。'
+    + '镜像测速走 curl 直连、不读该配置，所以测速通过也可能装不上。'
+    + '请清理或修正远端 `~/.npmrc` 后重试（`npm config get proxy` / `npm config get https-proxy` 可核对当前值；'
+    + 'WSL 里 127.0.0.1 指发行版自身，不是 Windows 宿主））';
+}
+
+/**
+ * 截取安装失败原文作为上报摘录（纯函数，无 IO）。
+ *
+ * @param output - 错误原文（可能多行）
+ * @returns 去掉首尾空白后的摘录；超长时截断并以省略号结尾
+ */
+function errorExcerpt(output: string): string {
+  const text = output.trim();
+  return text.length <= ERROR_EXCERPT_LEN ? text : `${text.slice(0, ERROR_EXCERPT_LEN)}…`;
 }
 
 // ─── 版本比较（纯函数，默认「最新」策略的判定核心） ────────────────────────
@@ -510,22 +580,38 @@ async function runWithPath(
 }
 
 /**
- * npm 的隔离环境变量：缓存收进本工具的根目录。
+ * npm 的隔离环境变量：缓存收进本工具的根目录，代理按需注入。
  *
- * 不设置时 npm 写远端用户级 `~/.npm`（缓存与 `_logs` 都在里面），
- * 那是与远端其他 npm 使用者共享的目录——隔离契约要求装机不碰它。
+ * 不设置 `npm_config_cache` 时 npm 写远端用户级 `~/.npm`（缓存与 `_logs`
+ * 都在里面），那是与远端其他 npm 使用者共享的目录——隔离契约要求装机不碰它。
  * `npm_config_cache` 对 install 与 view 一视同仁。
  *
- * 代理注入：`proxyUrl` 非空时并入基础层 {@link buildProxyEnv} 的八个代理键
- * （http_proxy/https_proxy/ALL_PROXY 大小写各半 + no_proxy 排除回环）。
- * npm CLI 认小写、Node 的 undici 认大写，两组都要给。
+ * 代理注入分两组，缺一不可（npm 11 实测，见文件头第 4 点）：
+ * - **普通键**（{@link buildProxyEnv} 的八个：http_proxy/https_proxy/ALL_PROXY
+ *   大小写各半 + no_proxy 排除回环）覆盖 npm 没有自带 proxy 配置的场合，
+ *   也是 npm 之外的子进程（如某些包的 postinstall 脚本）识别的形式；
+ * - **npm 配置层键**（`npm_config_proxy`/`npm_config_https_proxy`）进 npm 的
+ *   env 配置层，优先级高于远端账号 `~/.npmrc` 里的 `proxy`/`https-proxy`。
+ *   只给普通键时，远端 `~/.npmrc` 里一个残留代理就能把本工具的代理隧道整条
+ *   架空——隧道建立了、npm 却走另一个地址。
  *
  * @param paths - 远端路径集合
  * @param proxyUrl - HTTP 代理 URL（local_resource_download 建隧道时注入）；undefined = 不代理
  * @returns 环境变量
  */
 function npmEnv(paths: RemotePaths, proxyUrl?: string): Record<string, string> {
-  return { npm_config_cache: paths.npmCache, ...buildProxyEnv(proxyUrl) };
+  const proxyEnv = buildProxyEnv(proxyUrl);
+  return {
+    npm_config_cache: paths.npmCache,
+    ...proxyEnv,
+    ...(proxyUrl !== undefined && proxyUrl !== ''
+      ? {
+          npm_config_proxy: proxyUrl,
+          npm_config_https_proxy: proxyUrl,
+          ...(proxyEnv.no_proxy !== undefined ? { npm_config_noproxy: proxyEnv.no_proxy } : {}),
+        }
+      : {}),
+  };
 }
 
 /**

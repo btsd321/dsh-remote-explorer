@@ -98,6 +98,12 @@
 
 **29. `env K=V <命令>` 只覆盖紧随其后的那一条命令，复合命令行必须改用 `export …;`。** 0.8.14 实测（用户 WSL Ubuntu22）：引导装 dsh 三个候选各 ~1 秒全失败，报「安装 dsh 失败（flock 等锁超时）」，而真实原因是 `env PATH=<node bin> mkdir -p tmp && flock … -c 'npm install'` 里 **PATH 前缀只作用于 `mkdir`**——`&&` 之后由外层 shell 执行，flock 及其子进程 PATH 里没有 node，`npm` 直接 `command not found`（退出 127）。同类受害面不止安装：`offline-transfer` 的导出/导入命令是多行脚本，`dsh --version`、`tar` 都排在第二行之后。修复：`buildCommandWithEnv` 改为 `export PATH=… K=V; <命令>`——export 改的是同一 shell 的环境，后续每条语句、每个子进程都继承。**这条也是「诊断信息别猜」的教训**：原实现用 `/flock/` 猜等锁超时，而传输层的错误消息里本来就嵌着命令预览（含 `flock -w …`），于是任何安装失败都被误报成「另一引导正在进行」，把「npm 找不到」这个真因完全掩盖。现在判据只认 `flock:` 前缀的诊断行；`flock` 等锁超时本身**不打任何 stderr**（util-linux 2.37 实测，退出码默认 1、与被锁命令自己退 1 无法区分），故用 `-E 75` 单列超时退出码，超时再由包装脚本补一行 `flock: 等锁超时`。新增用例：`tests/unit/platform.test.ts`（复合命令前缀覆盖）、`tests/unit/intranet-runtime.test.ts`（超时退出码 + 命令预览不误报）。
 
+**30. 远端 npm 会读账号的 `~/.npmrc`：残留代理让 install 全失败，而 curl 测速看不出来；覆盖它只能用 `npm_config_*`。** 用户实测（WSL Ubuntu-22.04，引导装 dsh 失败，报「已尝试候选 0.2.2-rc.5」）：该发行版的 `~/.npmrc` 里写死 `proxy`/`https-proxy=http://127.0.0.1:19828`（指向 Windows 侧的代理客户端），而那个端口在远端根本没有进程监听（Windows 侧 `ProxyEnable=0`、19828 也无监听），于是每次 `npm install` 都在连接代理时就 `ECONNREFUSED`。同一时刻 `curl` 从远端直连 `registry.npmjs.org` 是 200/1.1s，镜像测速（[mirror-selector.ts](../src/provision/mirror-selector.ts) 走 curl）照常报「官方可达」——「测速通过」与「安装失败」同时成立，这正是口径不一致：**测速探的是 curl 直连，npm 走的是它自己的配置**。三条结论：
+
+- 隔离契约（第 11 条）只约束「不写」`~/.npm`/`~/.dsh`；读 `~/.npmrc` 是 npm 自己的行为，工具管不了——远端账号的 npm 配置会直接参与引导，排查远端安装失败时先看它。
+- npm 配置优先级实测（npm 11.21.3）：`~/.npmrc` 的 `proxy`/`https-proxy` **压过**普通 `http_proxy`/`https_proxy` 环境变量；只有 `npm_config_proxy`/`npm_config_https_proxy` 这类 npm 前缀键（env 配置层）能压过它。所以 [dsh-installer.ts](../src/provision/dsh-installer.ts) 的 `npmEnv` 注入代理时两组都给：普通八个键照顾子进程（postinstall 等），`npm_config_*` 照顾 npm 自己——只给前者时，远端一个残留代理就把 `local_resource_download` 的代理隧道整条架空（隧道建好、npm 却连另一个地址）。
+- **失败诊断不能只报「已尝试候选」**：原实现把真因埋在 `cause` 里，而 CLI 与面板都只渲染 `message`，用户只能拿着「安装失败」来问。现在 `ensureDsh` 的错误带「上一次失败详情：<原文摘录>」，并对「回环地址 + 网络错误」给出定向提示——地址等于本工具注入的代理时提示隧道可能断开，否则提示远端 `~/.npmrc` 的残留代理（含「WSL 里 127.0.0.1 指发行版自身」）；非回环地址不给代理提示，避免把普通网络故障误报成代理问题。用例见 `tests/unit/dsh-installer.test.ts` 的 4 条诊断用例与代理注入键断言。排查同类问题的现成入口：远端 `~/.dsh-remote-explorer/btsd321/npm-cache/_logs/*-debug-0.log` 是 npm 自己的调试日志，里面直接有它实际连接的地址。
+
 ## 凭据与安全
 
 **7. 远端 dsh 已内置令牌认证。** 启动输出形如 `dsh web: http://127.0.0.1:<端口>/?token=<43 字符>`，无令牌访问返回 401，令牌换 `HttpOnly` + `SameSite=Strict` cookie。**令牌不落盘**，只在启动输出首行——所以启动日志文件既是诊断来源也是令牌唯一来源，不能丢。
