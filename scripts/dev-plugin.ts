@@ -615,9 +615,10 @@ async function main(): Promise<number> {
     ...(values['install-spec'] !== undefined ? { installSpec: values['install-spec'] } : {}),
   };
 
-  // 1. 构建 + 护栏（--sync 也要重新构建，同步的才是最新产物）
+  // 1. 构建 + 护栏（--sync 也要重新构建，同步的才是最新产物）。devProbe 让
+  //    B1 的样式管线探针在沙箱里可见（常规构建与 pre-commit 都是 false）
   println(bold('构建插件产物'));
-  await buildPlugin();
+  await buildPlugin({ devProbe: true });
   const violations = runChecks();
   if (violations.length > 0) {
     for (const violation of violations) {

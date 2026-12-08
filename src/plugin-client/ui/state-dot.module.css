@@ -1,0 +1,134 @@
+/* 复刻自 dsh 0.2.3-alpha.4 packages/client/ui-primitives/src/client/StateDot.module.css。
+   差异：类名经 CSS Modules 哈希；不复制 .step 外观（面板不需要步骤点）。
+   ongoing 是本面板唯一的动效：1.5s 周期、三条 transform 动画各自跑在独立元素上，
+   全部走合成层；prefers-reduced-motion 下静止。 */
+
+/* 实心状态占 10px 布局槽，只画 6px 的 currentColor 圆点 */
+.dot {
+  position: relative;
+  display: inline-block;
+  flex: none;
+}
+
+.dot::after {
+  content: '';
+  position: absolute;
+  inset: 20%;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.dot[data-state='done'] {
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.dot[data-state='warning'] {
+  color: var(--dsw-alias-state-warn-primary);
+}
+
+.dot[data-state='error'] {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+/* 空闲 = 无活动，用主题的中性状态级 */
+.dot[data-state='idle'] {
+  color: var(--dsw-alias-state-idle-primary);
+}
+
+/* 必须是定位祖先：track / rotor / clip 都是 absolute，没有它弧会相对 viewport 画 */
+.spinner {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* 圆环保持 spinner SVG 的比例：描边 2/24、外沿 10.5/24 */
+.spinnerTrack,
+.spinnerArc {
+  position: absolute;
+  box-sizing: border-box;
+  border: var(--dre-state-dot-stroke) solid currentColor;
+  border-radius: 50%;
+}
+
+.spinnerTrack {
+  inset: var(--dre-state-dot-inset);
+  opacity: 0.25;
+}
+
+.spinnerRotor {
+  position: absolute;
+  inset: 0;
+  animation: dre-state-dot-rotate 1.5s linear infinite;
+  will-change: transform;
+}
+
+/* 两个裁剪窗口各显示圆环的一半，靠相对旋转张开/合拢一段弧 */
+.spinnerClip {
+  position: absolute;
+  top: 0;
+  width: 50%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.spinnerClip[data-side='left'] { left: 0; }
+.spinnerClip[data-side='right'] { right: 0; }
+
+.spinnerArc {
+  top: var(--dre-state-dot-inset);
+  width: calc(200% - 2 * var(--dre-state-dot-inset));
+  height: calc(100% - 2 * var(--dre-state-dot-inset));
+  /* 高对比模式下保留作者颜色，否则两条透明边会重绘成闭合圆 */
+  forced-color-adjust: none;
+  will-change: transform;
+}
+
+.spinnerClip[data-side='left'] .spinnerArc {
+  left: var(--dre-state-dot-inset);
+  border-color: currentColor transparent transparent currentColor;
+  transform: rotate(81deg);
+  animation: dre-state-dot-breathe-left 1.5s ease-in-out infinite;
+}
+
+.spinnerClip[data-side='right'] .spinnerArc {
+  right: var(--dre-state-dot-inset);
+  border-color: currentColor currentColor transparent transparent;
+  transform: rotate(-81deg);
+  animation: dre-state-dot-breathe-right 1.5s ease-in-out infinite;
+}
+
+@keyframes dre-state-dot-rotate {
+  to { transform: rotate(360deg); }
+}
+
+/* 静止时两窗口共扫 72°，峰值 145°——与 SVG 版 20%–40% 的 dash 范围一致 */
+@keyframes dre-state-dot-breathe-left {
+  0%, 100% { transform: rotate(99deg); }
+  50% { transform: rotate(62.5deg); }
+}
+
+@keyframes dre-state-dot-breathe-right {
+  0%, 100% { transform: rotate(-99deg); }
+  50% { transform: rotate(-62.5deg); }
+}
+
+@media (forced-colors: active) {
+  .spinnerClip[data-side='left'] .spinnerArc {
+    border-color: CanvasText transparent transparent CanvasText;
+  }
+
+  .spinnerClip[data-side='right'] .spinnerArc {
+    border-color: CanvasText CanvasText transparent transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinnerRotor,
+  .spinnerClip[data-side='left'] .spinnerArc,
+  .spinnerClip[data-side='right'] .spinnerArc {
+    animation: none;
+    will-change: auto;
+  }
+}
