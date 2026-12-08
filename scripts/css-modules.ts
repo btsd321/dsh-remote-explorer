@@ -62,7 +62,9 @@ export type CssModuleTable = Map<string, CompiledCssModule>;
  * @returns 无注释文本（注释替换成等长空白，保持行号便于排错）
  */
 export function stripComments(css: string): string {
-  return css.replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, ' '));
+  // 先归一化换行：Windows 工作区（core.autocrlf）检出的 CSS 是 CRLF，原样嵌进
+  // bundle 会让产物与构建机有关——Linux 上构建会翻回 LF，产生无意义的大 diff
+  return css.replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, ' '));
 }
 
 /** 其块内仍是「规则」而非声明的 at-rule（嵌套一层规则，prelude 照常改写） */
