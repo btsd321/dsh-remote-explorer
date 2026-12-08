@@ -95,3 +95,21 @@ test('aggregateCss：每个文件带 /* fileId */ 标记（构建产物据此断
 test('aggregateCss：空表返回空串', () => {
   assert.equal(aggregateCss(new Map()), '');
 });
+test('scopeCssModules：animation 简写里动画名不在首位也要改写', () => {
+  const { css, keyframes } = scopeCssModules('@keyframes fade { to { opacity: 0; } }\n.a { animation: 200ms ease fade; }', 'ha');
+  assert.ok(css.includes('animation: 200ms ease dre-kf-fade_ha'), css);
+  assert.deepEqual(keyframes, { fade: 'dre-kf-fade_ha' });
+});
+
+test('scopeCssModules：animation-name 逗号列表逐个改写', () => {
+  const { css } = scopeCssModules(
+    '@keyframes fade { }\n@keyframes pulse { }\n.a { animation-name: fade, pulse; }',
+    'hb',
+  );
+  assert.ok(css.includes('animation-name: dre-kf-fade_hb, dre-kf-pulse_hb'), css);
+});
+
+test('scopeCssModules：animation 里未定义的名字保持原样（引用宿主动画）', () => {
+  const { css } = scopeCssModules('.a { animation: 1s host-spin; }', 'hc');
+  assert.ok(css.includes('animation: 1s host-spin'), css);
+});

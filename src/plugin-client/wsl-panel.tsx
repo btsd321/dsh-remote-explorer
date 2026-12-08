@@ -20,7 +20,7 @@ import * as React from 'react';
 import type { ReactNode } from 'react';
 import type { RemoteExplorerLocaleKey } from './locales.js';
 import {
-  fetchWslDistros, messageOf, postConnect, postDisconnect,
+  messageOf, postConnect, postDisconnect, probeWslDistros,
   type WslDistroSummary,
 } from './api.js';
 import { openRemoteWindow, OVERLAY_INTENT_ORIGIN } from './remote-window.js';
@@ -86,6 +86,8 @@ export function WslSessionPanel(props: WslSessionPanelProps): ReactNode {
 
   // ---- 数据状态 ----
   const [distros, setDistros] = React.useState<WslDistroSummary[]>([]);
+  /** 发行版**查询**失败原因（区别于「确实没装」——不能显示成未安装） */
+  const [distroError, setDistroError] = React.useState('');
   const dshVersions = useDshVersions();
   const nodeVersions = useNodeVersions();
   const [stopRemote, setStopRemote] = React.useState(true);
@@ -124,11 +126,16 @@ export function WslSessionPanel(props: WslSessionPanelProps): ReactNode {
     },
   });
 
-  // 发行版列表：挂载时拉一次；「刷新」按钮带 refresh=1
+  // 发行版列表：挂载时拉一次；「刷新」按钮带 refresh=1。
+  // 用 probe 而不是 fetch：wsl.exe 查询失败（超时/服务未起）必须显示原因，
+  // 不能退化成「未检测到发行版」——那正是本版要修的误导
   const loadDistros = React.useCallback(async (refresh: boolean): Promise<void> => {
     try {
-      setDistros(await fetchWslDistros(refresh));
+      const result = await probeWslDistros(refresh);
+      setDistros(result.distros);
+      setDistroError(result.error ?? '');
     } catch (error) {
+      // 请求本身失败（401 / 网络）：走会话级错误；wsl.exe 的失败在 probe 的 error 里
       setLoadError(messageOf(error));
     }
   }, [setLoadError]);
@@ -223,7 +230,9 @@ export function WslSessionPanel(props: WslSessionPanelProps): ReactNode {
       {/* ---- 连接表单 ---- */}
       <section className={css.form}>
         <div className={css.fields}>
-          <Field label={t('wslDistro')} helper={distros.length === 0 && loadError === '' ? t('wslNoDistros') : undefined}>
+          <Field label={t('wslDistro')}
+            error={distroError === '' ? undefined : `${t('loadError')}：${distroError}`}
+            helper={distroError === '' && distros.length === 0 ? t('wslNoDistros') : undefined}>
             {({ id, describedBy }) => (
               <span className={css.inlineRow}>
                 <input

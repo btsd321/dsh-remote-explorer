@@ -154,6 +154,9 @@ export function DialogRow(props: { children: ReactNode }): ReactNode {
   return <div className={css.row}>{props.children}</div>;
 }
 
+/** 行尾动作（删除按钮）的类名：显式类，避免 `:last-child` 误伤「最后一项是输入框」的行 */
+export const rowActionClass = css.rowAction;
+
 /** 「添加一行」+ 说明 */
 export function DialogAddRow(props: { onClick: () => void; label: string; hint?: string | undefined }): ReactNode {
   return (
