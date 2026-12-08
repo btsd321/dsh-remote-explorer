@@ -298,7 +298,11 @@ export async function fetchWslDistros(refresh = false): Promise<WslDistroSummary
   return (await probeWslDistros(refresh)).distros;
 }
 
-/** WSL 探测结果：error 非空表示查询失败（区别于「确实没装发行版」） */
+/**
+ * WSL 探测结果：error 非空表示查询失败（区别于「确实没装发行版」）。
+ * 与宿主 src/hosts/wsl-distro-parser.ts 的同名类型一一对应——客户端不能 import
+ * 基础层实现（会跨层拉进 bundle），只能重复声明结构。
+ */
 export interface WslDistroProbe {
   /** 已安装的发行版 */
   distros: WslDistroSummary[];

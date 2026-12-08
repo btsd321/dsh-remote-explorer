@@ -26,7 +26,7 @@ import { Button } from '../ui/button.js';
 import { Input } from '../ui/input.js';
 import { IconClose } from '../ui/icons.js';
 import css from '../styles/dialog.module.css';
-import { DialogShell, dialogLoadState, DialogHint, DialogSaveError, DialogRow, DialogAddRow } from './dialog-shell.js';
+import { DialogShell, dialogLoadState, DialogHint, DialogSaveError, DialogRow, DialogAddRow, rowActionClass } from './dialog-shell.js';
 
 /** 直连语法粗判（与宿主 parseAdHocHost 同族形态：user@host[:port]） */
 const AD_HOC_HOST_RE = /^([^@\s]+)@([^@\s]+?)(?::(\d+))?$/;
@@ -171,26 +171,31 @@ export function JumpHostDialog(props: JumpHostDialogProps): ReactNode {
   //     必须给显式按钮，否则只读弹窗成了「死胡同」） ───
   if (mode === 'config') {
     const chain = configHost?.jumpChain;
+    // 三种态拆开写（无 ProxyJump / 已解析出链 / 有 ProxyJump 但解析失败），不用嵌套三元
+    let chainBody: ReactNode;
+    if (configHost?.hasProxyJump !== true) {
+      chainBody = <DialogHint>{t('jumpNoChain')}</DialogHint>;
+    } else if (chain !== undefined && chain.length > 0) {
+      chainBody = (
+        <ol className={css.chainList}>
+          {chain.map((hop, index) => (
+            <li key={index} className={css.mono}>
+              {hop.username !== '' ? `${hop.username}@` : ''}{hop.host}:{hop.port}
+            </li>
+          ))}
+        </ol>
+      );
+    } else {
+      // 有 ProxyJump 但链解析失败（坏引用）：显示原文供排查
+      chainBody = <DialogHint><span className={css.mono}>{configHost?.proxyJump}</span></DialogHint>;
+    }
     return (
       <DialogShell
         title={`${t('jumpDialogTitle')}：${configHost?.alias ?? ''}`} onClose={onClose} closeLabel={t('dlgClose')} triggerRef={triggerRef}
         footer={<Button variant="outline" onClick={onClose}>{t('dlgClose')}</Button>}
       >
         <DialogHint>{t('jumpConfigHint')}</DialogHint>
-        {configHost?.hasProxyJump !== true
-          ? <DialogHint>{t('jumpNoChain')}</DialogHint>
-          : chain !== undefined && chain.length > 0
-            ? (
-              <ol className={css.chainList}>
-                {chain.map((hop, index) => (
-                  <li key={index} className={css.mono}>
-                    {hop.username !== '' ? `${hop.username}@` : ''}{hop.host}:{hop.port}
-                  </li>
-                ))}
-              </ol>
-            )
-            // 有 ProxyJump 但链解析失败（坏引用）：显示原文供排查
-            : <DialogHint><span className={css.mono}>{configHost?.proxyJump}</span></DialogHint>}
+        {chainBody}
       </DialogShell>
     );
   }
@@ -231,7 +236,7 @@ export function JumpHostDialog(props: JumpHostDialogProps): ReactNode {
                   <Input mono aria-label={t('jumpTarget')} value={row.target} placeholder={t('jumpTarget')}
                     spellCheck={false} style={{ flex: 1 }}
                     onChange={event => updateRow(index, { target: event.target.value })} />
-                  <Button variant="ghost" size="sm" icon={<IconClose />} aria-label={t('jumpRemoveRow')} title={t('jumpRemoveRow')}
+                  <Button variant="ghost" size="sm" icon={<IconClose />} className={rowActionClass} aria-label={t('jumpRemoveRow')} title={t('jumpRemoveRow')}
                     onClick={() => removeRow(index)} />
                 </DialogRow>
                 <DialogRow>

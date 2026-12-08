@@ -91,9 +91,8 @@ export function useCombobox<T extends ComboboxItem>(options: UseComboboxOptions<
     return () => { document.removeEventListener('mousedown', onDocMouseDown); };
   }, [open]);
 
-  // 高亮越界保护：visible 变短时夹回范围内；打开时从头开始
+  // 高亮越界保护：visible 变短时夹回范围内
   const safeIndex = visible.length === 0 ? 0 : highlighted % visible.length;
-  React.useEffect(() => { if (open) setHighlighted(0); }, [open]);
 
   // 高亮项滚入视口（否则 ↓ 到可视区外时 Enter 会选中看不见的项）
   React.useEffect(() => {
@@ -105,14 +104,22 @@ export function useCombobox<T extends ComboboxItem>(options: UseComboboxOptions<
   /**
    * 键盘：Esc 关闭；↑/↓ 移高亮；Enter 选中高亮项。
    *
+   * 关闭态按 ↓/↑ 时由这里直接给出初始索引（↓ 第一项、↑ 最后一项）——
+   * 不要在 effect 里「打开就归零」，那会覆盖本函数刚算出的索引。
+   *
    * @param event - 键盘事件
    */
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
     if (event.key === 'Escape') { setOpen(false); return; }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      setOpen(true);
-      setHighlighted(index => (visible.length === 0 ? 0 : (index + (event.key === 'ArrowDown' ? 1 : -1) + visible.length) % visible.length));
+      const forward = event.key === 'ArrowDown';
+      if (!open) {
+        setOpen(true);
+        setHighlighted(visible.length === 0 ? 0 : forward ? 0 : visible.length - 1);
+        return;
+      }
+      setHighlighted(index => (visible.length === 0 ? 0 : (index + (forward ? 1 : -1) + visible.length) % visible.length));
       return;
     }
     if (event.key === 'Enter' && open) {
@@ -134,8 +141,8 @@ export function useCombobox<T extends ComboboxItem>(options: UseComboboxOptions<
     listId,
     activeDescendant: open && visible.length > 0 ? `${listId}-${safeIndex}` : undefined,
     onKeyDown,
-    onFocus: (event) => { event.target.select(); setOpen(true); },
-    onClick: () => { setOpen(true); },
+    onFocus: (event) => { event.target.select(); setHighlighted(0); setOpen(true); },
+    onClick: () => { setHighlighted(0); setOpen(true); },
     rootRef,
   };
 }
