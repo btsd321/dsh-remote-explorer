@@ -15,7 +15,7 @@
 import * as React from 'react';
 import type { ReactNode } from 'react';
 import type { RemoteExplorerLocaleKey } from './locales.js';
-import { fetchWslDistros, messageOf } from './api.js';
+import { messageOf, probeWslDistros } from './api.js';
 import { SshSessionPanel } from './ssh-panel.js';
 import { WslSessionPanel } from './wsl-panel.js';
 import { Button } from './ui/button.js';
@@ -78,8 +78,10 @@ export function RemoteSessionPage(props: RemoteSessionPageProps): ReactNode {
     probing.current = true;
     setProbe({ kind: 'checking' });
     try {
-      const distros = await fetchWslDistros(true);
-      setProbe(distros.length > 0 ? { kind: 'ready' } : { kind: 'absent' });
+      const result = await probeWslDistros(true);
+      // 宿主能区分「查询失败」与「确实没装」——失败时显示原因，别误导用户去装 WSL
+      if (result.error !== undefined) setProbe({ kind: 'error', message: result.error });
+      else setProbe(result.distros.length > 0 ? { kind: 'ready' } : { kind: 'absent' });
     } catch (error) {
       setProbe({ kind: 'error', message: messageOf(error) });
     } finally {
