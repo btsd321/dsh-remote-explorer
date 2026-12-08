@@ -1,0 +1,205 @@
+/* 会话列表：描边卡片行（ds-harness-remote 形态）。边框与选中态在 .item（li）上，
+   .row（选择 button）本身透明无边框。选中只变边框色不变底色，hover 只变底色。 */
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-height: 44px;
+  padding: 4px 6px 4px 12px;
+  box-sizing: border-box;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.item:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.item[data-selected] {
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+/* 外部会话（其他本机进程维持）：只读，整体不弱化（保证对比度），靠标签说明 */
+.item[data-external] .row {
+  cursor: default;
+}
+
+/* 行里状态点是主要视觉信号：弧的颜色比第一方默认提一档（复刻件本身保持原样） */
+.item [data-state='ongoing'] {
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* 选择区：吃掉剩余宽度；focus-visible 时环画在 item 上（row 透明） */
+.row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  align-self: stretch;
+  padding: 4px 0;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:focus-visible {
+  outline: none;
+}
+
+.item:focus-within {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+/* 主机名 + 路径/端口两行 */
+.identity {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.host {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--dsh-content-font-size, 14px);
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* 路径可截断；端口永远完整可见（截断时优先保端口——它是用户要点的地址） */
+.path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metaSeparator {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.port {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* 状态胶囊（dsh-ssh .badge 同款）：语义色描边而非填充，浅深主题都成立 */
+.badge {
+  flex: none;
+  padding: 1px 8px;
+  font-size: 11px;
+  line-height: 1.6;
+  border-radius: 999px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-secondary);
+  white-space: nowrap;
+}
+
+.badge[data-state='done'] {
+  color: var(--dsw-alias-state-success-primary);
+  border-color: var(--dsw-alias-state-success-primary);
+}
+
+.badge[data-state='warning'] {
+  color: var(--dsw-alias-state-warn-primary);
+  border-color: var(--dsw-alias-state-warn-primary);
+}
+
+.badge[data-state='ongoing'] {
+  color: var(--dsw-alias-state-business-primary);
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+.badge[data-state='error'] {
+  color: var(--dsw-alias-state-error-primary);
+  border-color: var(--dsw-alias-state-error-primary);
+}
+
+/* 行内操作区：与选择区是兄弟，各自独立响应点击 */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+/* 「新标签打开」是导航语义，用 a 而不是 button（保留 Cmd/Ctrl+click） */
+.link {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--dsw-alias-state-business-primary);
+  text-decoration: none;
+  border-radius: var(--dsw-radius-sm);
+}
+
+.link:hover {
+  text-decoration: underline;
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.link:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+/* 行内提示（连接错误 / 缺 key）：独占一行 */
+.notice {
+  flex-basis: 100%;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  color: var(--dsw-alias-state-error-primary);
+  overflow-wrap: anywhere;
+}
+
+.notice[data-kind='warn'] {
+  color: var(--dsw-alias-state-warn-primary);
+}
+
+/* 空状态：文案即可，不配插图 */
+.empty {
+  padding: 28px 12px;
+  text-align: center;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.loadError {
+  margin: 0 0 8px;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  color: var(--dsw-alias-state-error-primary);
+}

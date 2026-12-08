@@ -1,0 +1,46 @@
+/* 进度日志：1px 描边容器，等宽 12px。时间戳三级色、级别次级色、warn/error 行语义色 */
+
+.log {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  min-height: 120px;
+  max-height: 280px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 10px;
+}
+
+/* 键盘可滚动的区域要有可见焦点 */
+.log:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.empty {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.time {
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.kind {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.line[data-kind='error'] {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.line[data-kind='warn'] {
+  color: var(--dsw-alias-state-warn-primary);
+}
