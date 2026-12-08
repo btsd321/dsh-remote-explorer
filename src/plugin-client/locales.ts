@@ -27,8 +27,9 @@ export type RemoteExplorerLocaleKey =
   | 'sessions' | 'noSessions' | 'disconnect' | 'stopRemote' | 'open' | 'external'
   | 'stateIdle' | 'stateConnecting' | 'stateConnected' | 'stateHeartbeatMissed'
   | 'stateReconnecting' | 'stateReconnectFailed' | 'stateReconnectExhausted' | 'stateDisconnected'
-  | 'log' | 'logEmpty' | 'connectError' | 'loadError' | 'retry'
-  | 'missingKeys'
+  | 'log' | 'logEmpty' | 'logPending' | 'logKindInfo' | 'logKindState' | 'logKindWarn' | 'logKindError'
+  | 'connectError' | 'loadError' | 'retry'
+  | 'missingKeys' | 'externalShort'
   | 'advancedJump' | 'advancedEnv' | 'advancedProxy'
   | 'dlgSave' | 'dlgSaving' | 'dlgCancel' | 'dlgClose' | 'dlgLoading' | 'dlgLoadError' | 'dlgSaveError'
   | 'envDialogTitle' | 'envDialogHint' | 'envDialogDomainHint' | 'envDialogApplyHint'
@@ -115,11 +116,17 @@ export const zh: Record<RemoteExplorerLocaleKey, string> = {
   stateReconnectExhausted: '重连次数用尽',
   stateDisconnected: '已断开',
   log: '进度日志',
-  logEmpty: '点击会话行查看进度日志',
+  logEmpty: '选择一个会话查看日志',
+  logPending: '暂无日志',
+  logKindInfo: '信息',
+  logKindState: '状态',
+  logKindWarn: '警告',
+  logKindError: '错误',
   connectError: '连接失败',
   loadError: '加载失败',
   retry: '重试',
   missingKeys: '本机缺少的 LLM key 环境变量',
+  externalShort: '外部',
   advancedJump: '跳板机',
   advancedEnv: '环境变量',
   advancedProxy: '代理',
@@ -245,11 +252,17 @@ export const en: Record<RemoteExplorerLocaleKey, string> = {
   stateReconnectExhausted: 'Reconnect exhausted',
   stateDisconnected: 'Disconnected',
   log: 'Progress log',
-  logEmpty: 'Select a session row to view its progress log',
+  logEmpty: 'Select a session to view its log',
+  logPending: 'No log entries yet',
+  logKindInfo: 'info',
+  logKindState: 'state',
+  logKindWarn: 'warning',
+  logKindError: 'error',
   connectError: 'Connect failed',
   loadError: 'Load failed',
   retry: 'Retry',
   missingKeys: 'LLM key env vars missing on this machine',
+  externalShort: 'External',
   advancedJump: 'Jump hosts',
   advancedEnv: 'Environment variables',
   advancedProxy: 'Proxy',
