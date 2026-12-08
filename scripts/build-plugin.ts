@@ -22,13 +22,14 @@
  *   pnpm exec tsx scripts/build-plugin.ts [--minify]
  */
 
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
 import { bold, cyan, dim, green, println, ProgressReporter, red } from '../src/cli/output.js';
 import { HANDOFF_PKG_NAME } from '../src/handoff/protocol.js';
+import { collectStylesheets, cssModulesPlugin, footerWithStyles } from './css-modules.js';
 import { toErrorMessage } from '../src/util/errors.js';
 
 /** 仓库根目录（脚本在 scripts/ 下，上一级即根） */
@@ -73,6 +74,8 @@ export interface BuildPluginOptions {
   offline?: boolean;
   /** 分发专用隔离输出目录，仅允许仓库 dist 下，避免与普通构建互相覆盖 */
   outputDirectory?: string;
+  /** 渲染样式管线探针（仅 dev-plugin.ts 沙箱传 true；B4 删菜单页时一并删） */
+  devProbe?: boolean;
 }
 
 /**
@@ -180,14 +183,21 @@ export async function buildPlugin(options: BuildPluginOptions = {}): Promise<voi
   // 2. 浏览器半 → lib/client.js（classic script，外层包 factory 注册壳）
   //    banner/footer 手工声明 module/exports：esbuild 的 CJS 产物末尾
   //    `module.exports = __toCommonJS(...)` 整体重赋值，footer 返回它即为
-  //    factory 的返回值（含 name/inject/apply）
-  await build({
+  //    factory 的返回值（含 name/inject/apply）。样式分两步：collectStylesheets
+  //    先扫描编译全部 module.css，cssModulesPlugin 在 onLoad 时取类名表并标记
+  //    「被 import 了」；footer 要等 build 完才知道哪些样式真的被引用，所以
+  //    用 write:false 在内存里 build，再自己拼 footer 落盘
+  const stylesheets = collectStylesheets(join(REPO_ROOT, 'src', 'plugin-client'));
+  const clientBanner = `window.__ModuleLoader__.load({ id: ${JSON.stringify(pkg.name)}, factory: (require) => { `
+    + 'var module = { exports: {} }; var exports = module.exports;';
+  const clientResult = await build({
     entryPoints: [join(REPO_ROOT, 'src', 'plugin-client', 'index.tsx')],
     outfile: join(libDirectory, 'client.js'),
     format: 'cjs',
     platform: 'browser',
     target: 'es2020',
     bundle: true,
+    write: false,
     // react 由 __ModuleLoader__ factory 的同步 require 命中模块表——dsh 0.2.3 起
     // 由 @deepseek-ai/dsh-client-ui-react row 提供 React 19.3（0.2.2 及之前由外壳
     // 种子提供 18.x）。本插件不用 19-only API，两级运行时都能跑；external 必须
@@ -197,14 +207,17 @@ export async function buildPlugin(options: BuildPluginOptions = {}): Promise<voi
     jsx: 'transform',
     jsxFactory: 'React.createElement',
     jsxFragment: 'React.Fragment',
-    define,
+    // CSS Modules：源码 import x.module.css → 类名表 + 样式文本（见 scripts/css-modules.ts）
+    plugins: [cssModulesPlugin(stylesheets)],
+    define: { ...define, __DRE_DEV_PROBE__: String(options.devProbe === true) },
     minify,
-    banner: {
-      js: `window.__ModuleLoader__.load({ id: ${JSON.stringify(pkg.name)}, factory: (require) => { `
-        + 'var module = { exports: {} }; var exports = module.exports;',
-    },
-    footer: { js: 'return module.exports; } });' },
+    banner: { js: clientBanner },
   });
+  const clientCode = clientResult.outputFiles[0]?.text;
+  if (clientCode === undefined) throw new Error('浏览器半构建没有产出 client.js');
+  // 有样式时多传 meta：宿主 DocumentStyles 订阅本包的激活状态，自动安装/卸载
+  // <style>（dsh 0.2.2-rc.2 起；更早的宿主忽略 meta 字段，只是没样式不会崩）
+  writeFileSync(join(libDirectory, 'client.js'), `${clientCode}${footerWithStyles(stylesheets)}\n`);
 
   // 两个浏览器半产物同一条 React 边界，都要断言（handoff 在远端会话里跑，
   // 漂移只会在远端暴露，本地沙箱看不到）
