@@ -7,8 +7,9 @@
  *              浏览器侧由 build 脚本包的 `window.__ModuleLoader__.load({ id, factory })`
  *              外壳注册（**id 必须等于包名**，graph 行以包名为键）。
  *
- * factory 收到同步 require：react 由平台种子提供（React 18.2），esbuild 以
- * external 处理，产物里的 require('react') 恰好命中。
+ * factory 收到同步 require：react 由模块表提供（dsh 0.2.3 起是 ui-react row 的
+ * React 19.3；0.2.2 及之前是外壳种子的 18.x），esbuild 以 external 处理，产物里的
+ * require('react') 恰好命中。
  *
  * 注册面（复刻第一方 ui-plugin-manager 的全局面板模式）：
  * - locale 命名空间 'dshRemoteExplorer'（zh/en 字典，en 兜底）
