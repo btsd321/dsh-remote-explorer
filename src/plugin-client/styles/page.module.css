@@ -1,0 +1,172 @@
+/* 页面壳：标题行（20px/500 + 右侧 tab 栏）+ 一句说明 + 当前 tab 的面板。
+   tab 栏的 border-bottom 兼作标题区与内容区的分隔线（dsh-ssh .tabBar 同款）。
+   只在 Windows 显示 WSL tab；tab 是宿主管理页的通用导航语言。 */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 20px 24px 24px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font-family);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 24px;
+  flex: none;
+}
+
+.heading {
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 28px;
+  color: var(--dsw-alias-label-primary);
+  text-wrap: balance;
+}
+
+.intro {
+  margin: 4px 0 0;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: 1.5;
+  color: var(--dsw-alias-label-secondary);
+  text-wrap: pretty;
+}
+
+/* 下划线式 tab 栏：role=tablist + aria-selected；active 时底边变强调色 */
+.tabs {
+  display: flex;
+  gap: 2px;
+  flex: none;
+}
+
+.tab {
+  padding: 8px 14px;
+  font: inherit;
+  font-size: var(--dsh-content-font-size, 14px);
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+.tab:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.tab[aria-selected='true'] {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+  border-bottom-color: var(--dsw-alias-state-business-primary);
+}
+
+.tab:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.divider {
+  flex: none;
+  margin: 12px 0 16px;
+  border: none;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+}
+
+/* tab 下的面板：竖向堆叠，段间 16px */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* 同标签切入远端的倒计时条 */
+.countdown {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-state-business-tertiary);
+  border-radius: var(--dsw-radius-md);
+}
+
+/* 区块标题里的复选框（「同时停止远端 dsh」）：label 与控件同一点击区 */
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  font-weight: 400;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.check input {
+  margin: 0;
+  accent-color: var(--dsw-alias-state-business-primary);
+  cursor: pointer;
+}
+
+/* 区块标题行（会话 / 日志）：标题在左、右侧放开关或当前会话名 */
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 8px;
+  font-size: var(--dsh-content-font-size, 14px);
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+.sectionHead > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.sectionContext {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  font-weight: 400;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* tab 面板里的提示块（检测中 / 未安装 / 检测失败）：竖排，左对齐 */
+.notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px 0;
+}
+
+.noticeTitle {
+  margin: 0;
+  font-size: var(--dsh-content-font-size, 14px);
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+

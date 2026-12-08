@@ -30,6 +30,7 @@ import {
 import { openRemoteWindow } from './remote-window.js';
 import { SshConnectForm } from './ssh-connect-form.js';
 import { Button } from './ui/button.js';
+import pageCss from './styles/page.module.css';
 import { SessionList } from './session-list.js';
 import { LogView } from './log-view.js';
 import { DESKTOP, HANDOFF_COUNTDOWN_SECONDS } from './constants.js';
@@ -111,6 +112,9 @@ export function SshSessionPanel(props: SshSessionPanelProps): ReactNode {
       || (item.state.tag !== 'disconnected' && item.state.tag !== 'reconnect-exhausted');
   };
 
+  // 日志标题旁显示当前选中的会话名
+  const selected = sessions.find(item => item.sessionId === selectedId);
+
   // 有活跃会话（含连接中与外部视图）的主机集合：连接表单的「已连接」
   // 标记（combobox 浮层 + 按钮形态切换）共用同一判定
   const connectedHostAliases = React.useMemo(() => {
@@ -154,20 +158,13 @@ export function SshSessionPanel(props: SshSessionPanelProps): ReactNode {
     }
   };
 
-  // 全局面板自带页头（settings 弹窗时代标题由设置壳显示，迁出后自己给）；
-  // 根容器全高滚动：中央列高度由 layout 决定，内容超长时面板内滚动
+  // 标题与说明由页面壳（remote-session-page）统一；本面板只是 tab 下的一块内容
   return (
-    <div style={{
-      display: 'flex', flexDirection: 'column', gap: 16,
-      padding: '16px 20px', height: '100%', overflowY: 'auto', boxSizing: 'border-box',
-    }}>
-      <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>{t('nav')}</h2>
-      <p style={{ margin: 0, opacity: 0.75, fontSize: 13 }}>{t('sshSectionIntro')}</p>
-
+    <div className={pageCss.panel}>
       {/* ---- 同标签自动切入远端的倒计时（可取消） ---- */}
       {countdown !== null
         ? (
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+          <div className={pageCss.countdown}>
             <span>{t('countdown')} {countdown.seconds}s</span>
             <Button variant="outline" size="sm"
               onClick={() => { pendingNav.current = null; setCountdown(null); }}>
@@ -189,9 +186,9 @@ export function SshSessionPanel(props: SshSessionPanelProps): ReactNode {
 
       {/* ---- 会话列表（共享组件，卡片行 + StateDot + 状态胶囊） ---- */}
       <section>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6 }}>
-          <strong style={{ fontSize: 14 }}>{t('sessions')}</strong>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, opacity: 0.75 }}>
+        <div className={pageCss.sectionHead}>
+          <strong>{t('sessions')}</strong>
+          <label className={pageCss.check}>
             <input type="checkbox" checked={stopRemote}
               onChange={event => setStopRemote(event.target.checked)} />
             {t('stopRemote')}
@@ -210,7 +207,10 @@ export function SshSessionPanel(props: SshSessionPanelProps): ReactNode {
 
       {/* ---- 进度日志（共享组件） ---- */}
       <section>
-        <strong style={{ fontSize: 14 }}>{t('log')}</strong>
+        <div className={pageCss.sectionHead}>
+          <strong>{t('log')}</strong>
+          {selected !== undefined && <span className={pageCss.sectionContext}>{selected.hostAlias}</span>}
+        </div>
         <LogView t={t} log={log} selectedId={selectedId} />
       </section>
     </div>
