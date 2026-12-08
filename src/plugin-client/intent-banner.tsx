@@ -20,6 +20,7 @@ import type { ReactNode } from 'react';
 import { postDisconnect } from './api.js';
 import type { RemoteExplorerLocaleKey } from './locales.js';
 import { Button } from './ui/button.js';
+import { StyleHost } from './ui/style-host.js';
 import css from './styles/intent-banner.module.css';
 
 /** intent 横幅 props（locale 面由 slots 框架注入） */
@@ -98,25 +99,28 @@ export function IntentBanner(props: IntentBannerProps): ReactNode {
   };
 
   return (
-    <div
-      ref={bannerRef}
-      className={css.banner}
-      role="alertdialog"
-      aria-modal="false"
-      aria-describedby="dre-intent-desc"
-      aria-label={intent.stop ? t('intentStop') : t('intentDisconnect')}
-      tabIndex={-1}
-    >
-      <span id="dre-intent-desc" className={css.text}>
-        {intent.stop ? t('intentStop') : t('intentDisconnect')}
-        {error !== '' && <span className={css.error}>（{error}）</span>}
-      </span>
-      <Button variant="primary" size="sm" disabled={busy} onClick={() => { void run(); }}>
-        {t('intentExecute')}
-      </Button>
-      <Button variant="outline" size="sm" disabled={busy} onClick={dismiss}>
-        {t('intentCancel')}
-      </Button>
-    </div>
+    <>
+      <StyleHost />
+      <div
+        ref={bannerRef}
+        className={css.banner}
+        role="alertdialog"
+        aria-modal="false"
+        aria-describedby="dre-intent-desc"
+        aria-label={intent.stop ? t('intentStop') : t('intentDisconnect')}
+        tabIndex={-1}
+      >
+        <span id="dre-intent-desc" className={css.text}>
+          {intent.stop ? t('intentStop') : t('intentDisconnect')}
+          {error !== '' && <span className={css.error}>（{error}）</span>}
+        </span>
+        <Button variant="primary" size="sm" disabled={busy} onClick={() => { void run(); }}>
+          {t('intentExecute')}
+        </Button>
+        <Button variant="outline" size="sm" disabled={busy} onClick={dismiss}>
+          {t('intentCancel')}
+        </Button>
+      </div>
+    </>
   );
 }
