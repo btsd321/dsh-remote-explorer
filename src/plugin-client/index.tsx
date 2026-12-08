@@ -4,17 +4,18 @@
  * @description 构建为 lib/client.js 后经 dsh 的 clientModules 机制下发：
  *              包声明 `dsh.client` + `exports["./client"]` → 扫进 window.__DSH_BOOT__
  *              引导图 → `GET /plugins/??<包名>/client.js&rev=` 组合脚本下发 →
- *              浏览器侧由 build 脚本包的 `window.__ModuleLoader__.load({ id, factory, meta })`
+ *              浏览器侧由 build 脚本包的 `window.__ModuleLoader__.load({ id, factory })`
  *              外壳注册（**id 必须等于包名**，graph 行以包名为键）。
  *
  * factory 收到同步 require：react 由模块表提供（dsh 0.2.3 起是 ui-react row 的
  * React 19.3；0.2.2 及之前是外壳种子的 18.x），esbuild 以 external 处理，产物里的
  * require('react') 恰好命中。
  *
- * 样式：源码用 CSS Modules（`*.module.css`），构建期由 scripts/css-modules.ts 编译；
- * CSS 文本经注册壳的 `meta.stylesheets` 交给宿主 DocumentStyles，随本包激活/停用
- * 自动安装/卸载，本文件不写任何 DOM。令牌一律用宿主 `--dsw-*`（dsh 实践：插件 UI
- * 是 Harness UI 的一部分）。
+ * 样式：源码用 CSS Modules（`*.module.css`），构建期由 scripts/css-modules.ts 编译，
+ * CSS 文本经 `__DRE_CSS__` 注入、由 ui/style-host.tsx 装成共享 `<style>`。
+ * **不要改回宿主的 `meta.stylesheets`**：那是 0.2.3-alpha.1 才有的机制，
+ * 0.2.2-rc.x 会静默丢弃，线上表现为「只有文本和边框线」。令牌一律用宿主
+ * `--dsw-*`（dsh 实践：插件 UI 是 Harness UI 的一部分）。
  *
  * 注册面（复刻第一方 ui-plugin-manager 的全局面板模式）：
  * - locale 命名空间 'dshRemoteExplorer'（zh/en 字典，en 兜底）
@@ -36,6 +37,7 @@ import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client';
 import { en, zh, type RemoteExplorerLocaleKey } from './locales.js';
 import baseCss from './styles/base.module.css';
 import { RemoteSessionPage, type RemoteSessionPageProps } from './remote-session-page.js';
+import { StyleHost } from './ui/style-host.js';
 import { RemoteSessionsIcon } from './icon.js';
 import { IntentBanner } from './intent-banner.js';
 import { RemoteWindowOverlay } from './remote-window.js';
@@ -79,6 +81,7 @@ export const inject = ['slots', 'locale'];
 function ScopedRemoteSessionPage(props: RemoteSessionPageProps): ReactNode {
   return (
     <div className={baseCss.scope}>
+      <StyleHost />
       <RemoteSessionPage {...props} />
     </div>
   );
