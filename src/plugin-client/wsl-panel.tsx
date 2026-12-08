@@ -12,7 +12,8 @@
  * 高级选项按传输形态分域：本面板挂环境变量弹窗（读写 wsl 域，域内只有
  * env——WSL 无代理、无跳板机概念，不提供这两项入口）。
  *
- * 样式纪律同 ssh-panel.tsx：inherit/rgba 半透明灰，不猜设计令牌名。
+ * 样式：宿主 --dsw-* 令牌 + CSS Module（form / picker / page），与 ssh-panel
+ * 共用 Field/Input/Button 基础控件和 SessionList/LogView 组件。
  */
 
 import * as React from 'react';

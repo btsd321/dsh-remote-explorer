@@ -15,9 +15,8 @@
  *   「新标签」target=_blank 弹新页（session.url = 隧道转发后的**远端 dsh
  *   界面**，含远端访问令牌，语义等同 CLI 把 URL 打进终端后用户点开）
  *
- * 样式纪律：不猜 dsh 设计令牌名（错名 = 文字不可见，参考插件踩过 *-fill
- *   当文字色的坑）——中性色一律 inherit/rgba 半透明灰，仅状态点用语义色；
- *   深浅主题都成立。
+ * 样式：宿主 --dsw-* 令牌 + CSS Module（page），与 wsl-panel 共用 Field/Input/Button
+ * 基础控件和 SessionList/LogView 组件。
  */
 
 import * as React from 'react';
