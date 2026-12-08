@@ -1,7 +1,7 @@
 # 桌面浮层（远程窗口）的复制与链接限制
 
 > **状态**：复制与链接均已修复并在桌面端实测通过（0.8.14）；剪贴板原生权限仍需上游 dsh 壳放行根治，目前的 `execCommand` 降级是插件侧兜底。
-> **适用版本**：dsh-remote-explorer 0.8.11 + DeepSeek Harness 桌面端 0.2.2-rc.2 ~ 0.2.2-rc.5（Electron 44.7.0，`app.asar` 实测）。
+> **适用版本**：dsh-remote-explorer 0.8.16 + DeepSeek Harness 桌面端 0.2.2-rc.2 ~ 0.2.3-alpha.4（面板样式需 dsh ≥ 0.2.2-rc.2 的 client module `meta.stylesheets`；`app.asar` 与 0.2.3-alpha.4 源码实测）。
 > **适用范围**：桌面端「在新窗口连接」打开的整窗浮层（[remote-window.tsx](../src/plugin-client/remote-window.tsx)）。
 > 浏览器形态（「进入（当前标签）」/「新标签打开 ↗」）**不受这两条限制影响**。
 

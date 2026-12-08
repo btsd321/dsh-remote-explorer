@@ -12,7 +12,8 @@
  * 高级选项按传输形态分域：本面板挂环境变量弹窗（读写 wsl 域，域内只有
  * env——WSL 无代理、无跳板机概念，不提供这两项入口）。
  *
- * 样式纪律同 ssh-panel.tsx：inherit/rgba 半透明灰，不猜设计令牌名。
+ * 样式：宿主 --dsw-* 令牌 + CSS Module（form / picker / page），与 ssh-panel
+ * 共用 Field/Input/Button 基础控件和 SessionList/LogView 组件。
  */
 
 import * as React from 'react';
@@ -23,15 +24,24 @@ import {
   type WslDistroSummary,
 } from './api.js';
 import { openRemoteWindow, OVERLAY_INTENT_ORIGIN } from './remote-window.js';
-import { renderSessionRow } from './ssh-panel.js';
+import { SessionList } from './session-list.js';
+import { LogView } from './log-view.js';
 import { EnvDialog } from './dialogs/env-dialog.js';
 import { createLogger } from '../util/logger.js';
-import { inputStyle, buttonStyle } from './styles.js';
 import { DESKTOP, HANDOFF_COUNTDOWN_SECONDS } from './constants.js';
 import { useSessionPolling } from './use-session-polling.js';
 import { useDshVersions } from './use-dsh-versions.js';
 import { useNodeVersions } from './use-node-versions.js';
 import { VersionPicker } from './version-picker.js';
+import { Button } from './ui/button.js';
+import { IconRefresh } from './ui/icons.js';
+import { Input } from './ui/input.js';
+import { Field } from './field.js';
+import css from './styles/form.module.css';
+import pickerCss from './styles/picker.module.css';
+import pageCss from './styles/page.module.css';
+
+// 标题与说明由页面壳（remote-session-page）统一；本面板只是 tab 下的一块内容
 
 const logger = createLogger('wsl-panel');
 
@@ -79,7 +89,9 @@ export function WslSessionPanel(props: WslSessionPanelProps): ReactNode {
   const dshVersions = useDshVersions();
   const nodeVersions = useNodeVersions();
   const [stopRemote, setStopRemote] = React.useState(true);
-  const logBoxRef = React.useRef<HTMLDivElement | null>(null);
+
+  // ---- 环境变量弹窗入口按钮的 ref：关闭后焦点回到它 ----
+  const envButtonRef = React.useRef<HTMLButtonElement | null>(null);
 
   // ---- 高级选项弹窗（null = 关闭；WSL 只挂环境变量弹窗，读写 wsl 域） ----
   const [openDialog, setOpenDialog] = React.useState<'env' | null>(null);
@@ -122,11 +134,6 @@ export function WslSessionPanel(props: WslSessionPanelProps): ReactNode {
   }, [setLoadError]);
   React.useEffect(() => { void loadDistros(false); }, [loadDistros]);
 
-  // 日志自动滚底
-  React.useEffect(() => {
-    const box = logBoxRef.current;
-    if (box !== null) box.scrollTop = box.scrollHeight;
-  }, [log]);
 
   // 换发行版时带出上次用过的远端目录
   const onDistroChange = (value: string): void => {
@@ -195,178 +202,164 @@ export function WslSessionPanel(props: WslSessionPanelProps): ReactNode {
     return state;
   };
 
-  return (
-    <div style={{
-      display: 'flex', flexDirection: 'column', gap: 16,
-      padding: '16px 20px', height: '100%', overflowY: 'auto', boxSizing: 'border-box',
-    }}>
-      <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>{t('nav')}</h2>
-      <p style={{ margin: 0, opacity: 0.75, fontSize: 13 }}>{t('wslSectionIntro')}</p>
+  // 日志标题旁显示当前选中的会话名
+  const selected = sessions.find(item => item.sessionId === selectedId);
 
+  return (
+    <div className={pageCss.panel}>
       {/* ---- 同标签自动切入远端的倒计时（可取消） ---- */}
       {countdown !== null
         ? (
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+          <div className={pageCss.countdown}>
             <span>{t('countdown')} {countdown.seconds}s</span>
-            <button type="button" style={buttonStyle}
+            <Button variant="outline" size="sm"
               onClick={() => { pendingNav.current = null; setCountdown(null); }}>
               {t('cancelCountdown')}
-            </button>
+            </Button>
           </div>
         )
         : null}
 
       {/* ---- 连接表单 ---- */}
-      <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: '1 1 220px' }}>
-            <span style={{ fontSize: 12, opacity: 0.75 }}>{t('wslDistro')}</span>
-            <span style={{ display: 'flex', gap: 4 }}>
-              <input
-                list="dsh-remote-explorer-wsl-distros"
-                value={distroName}
-                placeholder={t('wslDistroPlaceholder')}
-                style={{ ...inputStyle, flex: 1 }}
-                onChange={event => onDistroChange(event.target.value)}
-              />
-              <button type="button" style={buttonStyle} title={t('refreshDistros')}
-                onClick={() => { void loadDistros(true); }}>↻</button>
-            </span>
-          </label>
-          <datalist id="dsh-remote-explorer-wsl-distros">
-            {distros.map(distro => (
-              <option key={distro.name} value={distro.name}>
-                {`${distro.name} (${t('wslVersion')} ${distro.version}, ${formatState(distro.state)}${distro.isDefault ? `, ${t('wslDefault')}` : ''})`}
-              </option>
-            ))}
-          </datalist>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: '2 1 300px' }}>
-            <span style={{ fontSize: 12, opacity: 0.75 }}>{t('cwd')}</span>
-            <input value={cwd} placeholder={t('cwdPlaceholder')} style={inputStyle}
-              onChange={event => setCwd(event.target.value)} />
-          </label>
+      <section className={css.form}>
+        <div className={css.fields}>
+          <Field label={t('wslDistro')} helper={distros.length === 0 && loadError === '' ? t('wslNoDistros') : undefined}>
+            {({ id, describedBy }) => (
+              <span className={css.inlineRow}>
+                <input
+                  id={id}
+                  type="text"
+                  aria-describedby={describedBy}
+                  list={`${id}-datalist`}
+                  className={`${pickerCss.input} ${pickerCss.mono}`}
+                  value={distroName}
+                  placeholder={t('wslDistroPlaceholder')}
+                  autoComplete="off"
+                  spellCheck={false}
+                  onChange={event => onDistroChange(event.target.value)}
+                />
+                <datalist id={`${id}-datalist`}>
+                  {distros.map(distro => (
+                    <option key={distro.name} value={distro.name}>
+                      {`${distro.name} (${t('wslVersion')} ${distro.version}, ${formatState(distro.state)}${distro.isDefault ? `, ${t('wslDefault')}` : ''})`}
+                    </option>
+                  ))}
+                </datalist>
+                <Button variant="ghost" size="sm" aria-label={t('refreshDistros')}
+                  icon={<IconRefresh />} title={t('refreshDistros')} onClick={() => { void loadDistros(true); }} />
+              </span>
+            )}
+          </Field>
+          <Field label={t('cwd')} helper={t('cwdHelper')}>
+            {({ id, describedBy }) => (
+              <Input id={id} aria-describedby={describedBy} mono
+                value={cwd} placeholder={t('cwdPlaceholder')}
+                onChange={event => setCwd(event.target.value)} />
+            )}
+          </Field>
+          <Field label={t('wslUser')} helper={t('wslUserHelper')}>
+            {({ id, describedBy }) => (
+              <Input id={id} aria-describedby={describedBy} mono
+                value={wslUser} placeholder={t('wslUserPlaceholder')}
+                onChange={event => setWslUser(event.target.value)} />
+            )}
+          </Field>
         </div>
 
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 320 }}>
-          <span style={{ fontSize: 12, opacity: 0.75 }}>{t('wslUser')}</span>
-          <input value={wslUser} placeholder={t('wslUserPlaceholder')} style={inputStyle}
-            onChange={event => setWslUser(event.target.value)} />
-        </label>
-
-        {distros.length === 0 && loadError === ''
-          ? <div style={{ fontSize: 13, opacity: 0.6 }}>{t('wslNoDistros')}</div>
-          : null}
-
-        <details>
-          <summary style={{ cursor: 'pointer', fontSize: 13, opacity: 0.75 }}>{t('advanced')}</summary>
-          {/* 高级选项弹窗入口：WSL 只有环境变量（无代理/跳板机概念，不提供
-              这两项入口——域内也不存）；对齐 ssh-connect-form 的按钮样式 */}
-          <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-            <button type="button" style={buttonStyle}
-              onClick={() => { setOpenDialog('env'); }}>{t('advancedEnv')}</button>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 8, marginTop: 8 }}>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <span style={{ fontSize: 12, opacity: 0.75 }}>{t('localPort')}</span>
-              <input value={localPort} inputMode="numeric" style={inputStyle}
-                onChange={event => setLocalPort(event.target.value)} />
-            </label>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <span style={{ fontSize: 12, opacity: 0.75 }}>{t('nodeVersion')}</span>
-              <VersionPicker value={nodeVersion} onChange={setNodeVersion}
-                versions={nodeVersions} placeholder="v24 最新稳定版（留空默认）" />
-            </label>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <span style={{ fontSize: 12, opacity: 0.75 }}>{t('dshVersion')}</span>
-              <VersionPicker value={dshVersion} onChange={setDshVersion}
-                versions={dshVersions} />
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
-              <input type="checkbox" checked={forceRestart}
-                onChange={event => setForceRestart(event.target.checked)} />
-              {t('forceRestart')}
-            </label>
+        <details className={css.disclosure}>
+          <summary className={css.summary}>
+            <span className={css.chevron} aria-hidden="true" />
+            {t('advanced')}
+          </summary>
+          <div className={css.disclosureBody}>
+            {/* WSL 只有环境变量（无代理/跳板机概念）；对齐 ssh-connect-form */}
+            <div className={css.dialogEntries}>
+              <Button ref={envButtonRef} variant="outline" size="sm" onClick={() => { setOpenDialog('env'); }}>{t('advancedEnv')}</Button>
+            </div>
+            <div className={css.fields}>
+              <Field label={t('localPort')}>
+                {({ id }) => (
+                  <Input id={id} inputMode="numeric" value={localPort} placeholder="0"
+                    onChange={event => setLocalPort(event.target.value)} />
+                )}
+              </Field>
+              <Field label={t('nodeVersion')}>
+                {({ id }) => (
+                  <VersionPicker id={id} value={nodeVersion} onChange={setNodeVersion}
+                    versions={nodeVersions} placeholder={nodeVersions[0] ?? 'v24'} />
+                )}
+              </Field>
+              <Field label={t('dshVersion')}>
+                {({ id }) => (
+                  <VersionPicker id={id} value={dshVersion} onChange={setDshVersion} versions={dshVersions} />
+                )}
+              </Field>
+              <label className={css.check}>
+                <input type="checkbox" checked={forceRestart}
+                  onChange={event => setForceRestart(event.target.checked)} />
+                {t('forceRestart')}
+              </label>
+            </div>
           </div>
         </details>
 
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div className={css.footer}>
           {DESKTOP
             ? (
-              <button type="button" style={{ ...buttonStyle, fontWeight: 600 }}
-                disabled={busy || distroName.trim() === ''}
+              <Button variant="primary" disabled={busy || distroName.trim() === ''}
                 onClick={() => { void onConnect('window'); }}>
                 {busy ? t('connecting') : t('connectWindow')}
-              </button>
+              </Button>
             )
             : (
               <>
-                <button type="button" style={{ ...buttonStyle, fontWeight: 600 }}
-                  disabled={busy || distroName.trim() === ''}
+                <Button variant="primary" disabled={busy || distroName.trim() === ''}
                   onClick={() => { void onConnect('current'); }}>
                   {busy ? t('connecting') : t('connectCurrent')}
-                </button>
-                <button type="button" style={buttonStyle}
-                  disabled={busy || distroName.trim() === ''}
+                </Button>
+                <Button variant="outline" disabled={busy || distroName.trim() === ''}
                   onClick={() => { void onConnect('new'); }}>
                   {t('connectNew')}
-                </button>
+                </Button>
               </>
             )}
           {formError !== ''
-            ? <span style={{ color: '#ef4444', fontSize: 13 }}>{t('connectError')}：{formError}</span>
+            ? <p className={css.formError} role="alert">{t('connectError')}：{formError}</p>
             : null}
         </div>
 
         {/* ---- 高级选项弹窗（环境变量，读写 wsl 域；共享 DialogShell 浮层） ---- */}
-        {openDialog === 'env' ? <EnvDialog transportType="wsl" onClose={closeDialog} t={t} /> : null}
+        {openDialog === 'env' ? <EnvDialog transportType="wsl" onClose={closeDialog} t={t} triggerRef={envButtonRef} /> : null}
       </section>
 
-      {/* ---- 会话表 ---- */}
+      {/* ---- 会话列表（共享组件） ---- */}
       <section>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6 }}>
-          <strong style={{ fontSize: 14 }}>{t('sessions')}</strong>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, opacity: 0.75 }}>
+        <div className={pageCss.sectionHead}>
+          <strong>{t('sessions')}</strong>
+          <label className={pageCss.check}>
             <input type="checkbox" checked={stopRemote}
               onChange={event => setStopRemote(event.target.checked)} />
             {t('stopRemote')}
           </label>
         </div>
-        {loadError !== ''
-          ? <div style={{ color: '#ef4444', fontSize: 13, marginBottom: 6 }}>{t('loadError')}：{loadError}</div>
-          : null}
-        {sessions.length === 0
-          ? <div style={{ fontSize: 13, opacity: 0.6 }}>{t('noSessions')}</div>
-          : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {sessions.map(session => renderSessionRow(session, selectedId, t, DESKTOP, {
-                onSelect: setSelectedId,
-                onDisconnect: target => { void onDisconnect(target); },
-              }))}
-            </div>
-          )}
+        <SessionList
+          t={t}
+          sessions={sessions}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          onDisconnect={target => { void onDisconnect(target); }}
+          loadError={loadError}
+          isDesktop={DESKTOP}
+        />
       </section>
 
-      {/* ---- 进度日志 ---- */}
+      {/* ---- 进度日志（共享组件） ---- */}
       <section>
-        <strong style={{ fontSize: 14 }}>{t('log')}</strong>
-        <div ref={logBoxRef} style={{
-          marginTop: 6, height: 240, overflowY: 'auto', whiteSpace: 'pre-wrap',
-          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-          fontSize: 12, lineHeight: 1.5, padding: '6px 8px',
-          border: '1px solid rgba(127,127,127,0.35)', borderRadius: 6,
-        }}>
-          {selectedId === null || log.length === 0
-            ? <span style={{ opacity: 0.55 }}>{t('logEmpty')}</span>
-            : log.map(entry => (
-              <div key={entry.seq}>
-                <span style={{ opacity: 0.55 }}>{entry.ts.slice(11, 19)}</span>
-                {' '}
-                <span style={{ opacity: 0.75 }}>[{entry.kind}]</span>
-                {' '}
-                <span style={entry.kind === 'error' ? { color: '#ef4444' } : undefined}>{entry.text}</span>
-              </div>
-            ))}
+        <div className={pageCss.sectionHead}>
+          <strong>{t('log')}</strong>
+          {selected !== undefined && <span className={pageCss.sectionContext}>{selected.hostAlias}</span>}
         </div>
+        <LogView t={t} log={log} selectedId={selectedId} />
       </section>
     </div>
   );

@@ -9,9 +9,9 @@ export type RemoteExplorerLocaleKey =
   | 'nav' | 'sectionIntro'
   | 'sshSectionIntro' | 'wslSectionIntro'
   | 'menuSsh' | 'menuWsl'
-  | 'host' | 'hostPlaceholder' | 'refreshHosts'
+  | 'host' | 'hostPlaceholder' | 'hostHelper' | 'refreshHosts'
   | 'hostPickerNoMatch' | 'hostDisconnectExternal'
-  | 'cwd' | 'cwdPlaceholder'
+  | 'cwd' | 'cwdPlaceholder' | 'cwdHelper'
   | 'advanced' | 'localPort' | 'forceRestart' | 'refreshMirrors'
   | 'nodeVersion' | 'dshVersion' | 'privateKey'
   | 'localResourceDownload' | 'localResourceDownloadAuto' | 'localResourceDownloadAlways' | 'localResourceDownloadOff'
@@ -27,8 +27,9 @@ export type RemoteExplorerLocaleKey =
   | 'sessions' | 'noSessions' | 'disconnect' | 'stopRemote' | 'open' | 'external'
   | 'stateIdle' | 'stateConnecting' | 'stateConnected' | 'stateHeartbeatMissed'
   | 'stateReconnecting' | 'stateReconnectFailed' | 'stateReconnectExhausted' | 'stateDisconnected'
-  | 'log' | 'logEmpty' | 'connectError' | 'loadError' | 'retry'
-  | 'missingKeys'
+  | 'log' | 'logEmpty' | 'logPending' | 'logKindInfo' | 'logKindState' | 'logKindWarn' | 'logKindError'
+  | 'connectError' | 'loadError' | 'retry'
+  | 'missingKeys' | 'externalShort'
   | 'advancedJump' | 'advancedEnv' | 'advancedProxy'
   | 'dlgSave' | 'dlgSaving' | 'dlgCancel' | 'dlgClose' | 'dlgLoading' | 'dlgLoadError' | 'dlgSaveError'
   | 'envDialogTitle' | 'envDialogHint' | 'envDialogDomainHint' | 'envDialogApplyHint'
@@ -39,10 +40,10 @@ export type RemoteExplorerLocaleKey =
   | 'jumpTarget' | 'jumpIdentity' | 'jumpPassword' | 'jumpPasswordHint'
   | 'jumpAddRow' | 'jumpRemoveRow'
   | 'jumpChainSourceConfig' | 'jumpChainSourcePanel'
-  | 'wslDistro' | 'wslDistroPlaceholder' | 'wslUser' | 'wslUserPlaceholder'
+  | 'wslDistro' | 'wslDistroPlaceholder' | 'wslUser' | 'wslUserPlaceholder' | 'wslUserHelper'
   | 'wslNoDistros' | 'wslVersion' | 'wslState'
   | 'wslStateRunning' | 'wslStateStopped' | 'wslDefault'
-  | 'refreshDistros'
+  | 'refreshDistros' | 'wslChecking'
   | 'wslNotInstalledTitle' | 'wslNotInstalledHint';
 
 /** 中文字典 */
@@ -51,15 +52,17 @@ export const zh: Record<RemoteExplorerLocaleKey, string> = {
   sectionIntro: '管理 SSH 与 WSL 远程会话：把 dsh 装到远程环境上运行，本机只留浏览器；LLM 凭据不离开本机。',
   sshSectionIntro: '通过 SSH 连接远程主机，把 dsh 装到远端运行；会话维持在本 dsh 进程里——退出 dsh 会按配置断开或保留远端。',
   wslSectionIntro: '通过 WSL（Windows Subsystem for Linux）连接本地 Linux 发行版，把 dsh 装到发行版内运行；无需 SSH 配置。',
-  menuSsh: 'SSH 会话',
-  menuWsl: 'WSL 会话',
+  menuSsh: 'SSH',
+  menuWsl: 'WSL',
   host: '主机',
   hostPlaceholder: 'ssh config 别名，或 user@host[:port]',
+  hostHelper: '支持 ssh config 别名，或直接输入 user@host[:port]',
   refreshHosts: '刷新主机列表',
   hostPickerNoMatch: '没有匹配的主机（也可直填 user@host[:port]）',
   hostDisconnectExternal: '该主机的会话由其他本机进程维持，请在对应进程或 CLI 中断开',
   cwd: '远端目录',
-  cwdPlaceholder: '/home/you/project（留空 = 远端家目录）',
+  cwdPlaceholder: '/home/you/project',
+  cwdHelper: '留空使用远端家目录',
   advanced: '高级选项',
   localPort: '本机端口（0 = 自动分配）',
   forceRestart: '强制重启远端 dsh',
@@ -68,18 +71,18 @@ export const zh: Record<RemoteExplorerLocaleKey, string> = {
   dshVersion: 'dsh 版本（留空 = 默认）',
   privateKey: '私钥路径（留空 = 用 ssh config）',
   localResourceDownload: '本地资源下载（远端无网时经本机网络代理下载）',
-  localResourceDownloadAuto: 'auto（先探测远端网络，不可达才走本机代理）',
-  localResourceDownloadAlways: 'always（始终走本机代理）',
-  localResourceDownloadOff: 'off（远端直连下载）',
+  localResourceDownloadAuto: '自动（远端不可达时走本机）',
+  localResourceDownloadAlways: '始终走本机',
+  localResourceDownloadOff: '远端直连',
   deploymentMode: '运行环境部署方式',
-  deploymentModeAuto: 'auto（自动安装 Node 与 dsh）',
-  deploymentModeExisting: 'existing（现有 Node + 内网 npm 源）',
-  deploymentModeOffline: 'offline（严格离线，仅复用预装运行时）',
+  deploymentModeAuto: '自动安装',
+  deploymentModeExisting: '现有 Node + 内网源',
+  deploymentModeOffline: '严格离线',
   existingNodePath: '远端 Node 路径（留空 = 从 PATH 探测）',
   npmRegistry: '内网 npm 源（existing 必填）',
   npmRegistryRequired: '「现有 Node + 内网 npm 源」模式必须填写内网 npm 源地址',
   password: 'SSH 密码',
-  passwordWarning: '密码仅存宿主 dsh 进程内存，不落盘、不进日志；留空则要求主机已配置 IdentityFile',
+  passwordWarning: '仅存于内存，不会写入磁盘。留空则使用主机的 IdentityFile。',
   connect: '连接',
   connecting: '连接中…',
   connectCurrent: '在当前标签页连接',
@@ -115,11 +118,17 @@ export const zh: Record<RemoteExplorerLocaleKey, string> = {
   stateReconnectExhausted: '重连次数用尽',
   stateDisconnected: '已断开',
   log: '进度日志',
-  logEmpty: '点击会话行查看进度日志',
+  logEmpty: '选择一个会话查看日志',
+  logPending: '暂无日志',
+  logKindInfo: '信息',
+  logKindState: '状态',
+  logKindWarn: '警告',
+  logKindError: '错误',
   connectError: '连接失败',
   loadError: '加载失败',
   retry: '重试',
   missingKeys: '本机缺少的 LLM key 环境变量',
+  externalShort: '外部',
   advancedJump: '跳板机',
   advancedEnv: '环境变量',
   advancedProxy: '代理',
@@ -163,7 +172,8 @@ export const zh: Record<RemoteExplorerLocaleKey, string> = {
   wslDistro: '发行版',
   wslDistroPlaceholder: '选择 WSL 发行版',
   wslUser: '用户名',
-  wslUserPlaceholder: '留空 = 默认用户',
+  wslUserPlaceholder: 'ubuntu',
+  wslUserHelper: '留空使用发行版默认用户',
   wslNoDistros: '未检测到 WSL 发行版',
   wslVersion: '版本',
   wslState: '状态',
@@ -171,6 +181,7 @@ export const zh: Record<RemoteExplorerLocaleKey, string> = {
   wslStateStopped: '已停止',
   wslDefault: '默认',
   refreshDistros: '刷新发行版列表',
+  wslChecking: '正在检测 WSL…',
   wslNotInstalledTitle: 'WSL 未安装或无可用发行版',
   wslNotInstalledHint: '请先安装 WSL 并添加 Linux 发行版。在 PowerShell（管理员）中运行：wsl --install -d Ubuntu，然后重启应用再试。',
 };
@@ -181,15 +192,17 @@ export const en: Record<RemoteExplorerLocaleKey, string> = {
   sectionIntro: 'Manage SSH and WSL remote sessions: installs dsh on a remote environment and serves its UI to this browser; LLM credentials never leave this machine.',
   sshSectionIntro: 'Connect to a remote host via SSH and run dsh there; sessions live in this dsh process — quitting dsh disconnects or keeps the remote per config.',
   wslSectionIntro: 'Connect to a local WSL (Windows Subsystem for Linux) distribution and run dsh inside it; no SSH configuration needed.',
-  menuSsh: 'SSH Sessions',
-  menuWsl: 'WSL Sessions',
+  menuSsh: 'SSH',
+  menuWsl: 'WSL',
   host: 'Host',
   hostPlaceholder: 'ssh config alias, or user@host[:port]',
+  hostHelper: 'Accepts an ssh config alias or user@host[:port]',
   refreshHosts: 'Refresh host list',
   hostPickerNoMatch: 'No matching host (you can also type user@host[:port])',
   hostDisconnectExternal: 'The sessions of this host are maintained by other local processes; disconnect from that process or the CLI',
   cwd: 'Remote directory',
-  cwdPlaceholder: '/home/you/project (empty = remote home)',
+  cwdPlaceholder: '/home/you/project',
+  cwdHelper: 'Empty uses the remote home directory',
   advanced: 'Advanced',
   localPort: 'Local port (0 = auto)',
   forceRestart: 'Force-restart remote dsh',
@@ -198,18 +211,18 @@ export const en: Record<RemoteExplorerLocaleKey, string> = {
   dshVersion: 'dsh version (empty = default)',
   privateKey: 'Private key path (empty = ssh config)',
   localResourceDownload: 'Local resource download (route downloads through this machine when the remote has no network)',
-  localResourceDownloadAuto: 'auto (probe the remote first; proxy only when unreachable)',
-  localResourceDownloadAlways: 'always (always use this machine as proxy)',
-  localResourceDownloadOff: 'off (download from the remote directly)',
+  localResourceDownloadAuto: 'Auto (proxy only if remote unreachable)',
+  localResourceDownloadAlways: 'Always via this machine',
+  localResourceDownloadOff: 'Direct from remote',
   deploymentMode: 'Runtime deployment',
-  deploymentModeAuto: 'auto (install Node and dsh automatically)',
-  deploymentModeExisting: 'existing (existing Node + intranet npm registry)',
-  deploymentModeOffline: 'offline (strict offline, reuse preinstalled runtime only)',
+  deploymentModeAuto: 'Auto install',
+  deploymentModeExisting: 'Existing Node + intranet registry',
+  deploymentModeOffline: 'Strict offline',
   existingNodePath: 'Remote Node path (empty = probe from PATH)',
   npmRegistry: 'Intranet npm registry (required for existing)',
   npmRegistryRequired: 'The existing Node + intranet npm registry mode requires an intranet npm registry URL',
   password: 'SSH password',
-  passwordWarning: 'The password stays in the host dsh process memory only — never written to disk or logged; leave empty to require an IdentityFile on the host',
+  passwordWarning: 'Kept in memory only, never written to disk. Leave empty to use the host IdentityFile.',
   connect: 'Connect',
   connecting: 'Connecting…',
   connectCurrent: 'Connect in current tab',
@@ -245,11 +258,17 @@ export const en: Record<RemoteExplorerLocaleKey, string> = {
   stateReconnectExhausted: 'Reconnect exhausted',
   stateDisconnected: 'Disconnected',
   log: 'Progress log',
-  logEmpty: 'Select a session row to view its progress log',
+  logEmpty: 'Select a session to view its log',
+  logPending: 'No log entries yet',
+  logKindInfo: 'info',
+  logKindState: 'state',
+  logKindWarn: 'warning',
+  logKindError: 'error',
   connectError: 'Connect failed',
   loadError: 'Load failed',
   retry: 'Retry',
   missingKeys: 'LLM key env vars missing on this machine',
+  externalShort: 'External',
   advancedJump: 'Jump hosts',
   advancedEnv: 'Environment variables',
   advancedProxy: 'Proxy',
@@ -293,7 +312,8 @@ export const en: Record<RemoteExplorerLocaleKey, string> = {
   wslDistro: 'Distribution',
   wslDistroPlaceholder: 'Select a WSL distribution',
   wslUser: 'Username',
-  wslUserPlaceholder: 'empty = default user',
+  wslUserPlaceholder: 'ubuntu',
+  wslUserHelper: 'Empty uses the distribution default user',
   wslNoDistros: 'No WSL distributions found',
   wslVersion: 'Version',
   wslState: 'State',
@@ -301,6 +321,7 @@ export const en: Record<RemoteExplorerLocaleKey, string> = {
   wslStateStopped: 'Stopped',
   wslDefault: 'Default',
   refreshDistros: 'Refresh distributions',
+  wslChecking: 'Checking WSL…',
   wslNotInstalledTitle: 'WSL not installed or no distributions available',
   wslNotInstalledHint: 'Please install WSL and add a Linux distribution. Run in PowerShell (Admin): wsl --install -d Ubuntu, then restart the app.',
 };

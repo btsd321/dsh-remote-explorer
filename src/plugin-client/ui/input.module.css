@@ -1,0 +1,78 @@
+/* 复刻自 dsh 0.2.3-alpha.4 packages/client/ui-primitives/src/client/Input.module.css。
+   差异：类名经 CSS Modules 哈希；补 focus-visible 环与 disabled 态。 */
+
+.wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+  box-sizing: border-box;
+  transition: border-color 120ms ease;
+}
+
+.wrap:focus-within {
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+/* wrap 是 span，:disabled 只匹配表单控件——disabled 落在里面的 input 上 */
+.wrap:has(> .input:disabled) {
+  opacity: 0.55;
+}
+
+.icon {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  padding: 0;
+}
+
+.input::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* 触屏下 16px 以上才不触发 iOS 自动缩放 */
+@media (pointer: coarse) {
+  .input {
+    font-size: 16px;
+  }
+}
+
+/* 等宽变体：主机名 / 路径 / 端口 / 版本号这类机器标识 */
+.mono .input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+
+@media (pointer: coarse) {
+  .mono .input {
+    font-size: 16px;
+  }
+}
+
+/* 焦点环画在 wrap 上（input 自己的 outline 去掉，避免双重环） */
+.input:focus-visible {
+  outline: none;
+}
+
+.wrap:has(> .input:focus-visible) {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}

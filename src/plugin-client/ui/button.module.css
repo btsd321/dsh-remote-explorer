@@ -1,0 +1,111 @@
+/* 复刻自 dsh 0.2.3-alpha.4 packages/client/ui-primitives/src/client/Button.module.css。
+   差异：类名经 CSS Modules 哈希（dre- 前缀）；其余数值与令牌引用原样。 */
+
+.button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: none;
+  border-radius: var(--dsw-radius-md);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--dsw-alias-label-primary);
+  background: transparent;
+  padding: 0 14px;
+  touch-action: manipulation;
+  transition: transform 120ms var(--ease-out);
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.md {
+  height: 36px;
+}
+
+/* 紧凑控件在填充与描边两种变体下保持尺寸一致 */
+.sm {
+  height: 28px;
+  font-size: 12px;
+  line-height: 18px;
+  padding: 0 10px;
+  border-radius: var(--dsw-radius-sm);
+}
+
+/* 主按钮用 info 蓝（与 dsh-ssh / 任务看板「新建」同款），比 primary 的近黑
+   更适合做「连接」这种页面唯一强调动作 */
+.primary {
+  background: var(--dsw-alias-button-info-fill);
+  color: var(--dsw-alias-label-primary-foreground);
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--dsw-alias-button-info-hover);
+}
+
+.ghost:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.ghost:active:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+/* 透明边框占位；inset 描边在 0.5px 下也完整 */
+.outline {
+  border: 0.5px solid transparent;
+  background: transparent;
+  box-shadow: inset 0 0 0 var(--dsw-hairline-width, 0.5px) var(--dsw-button-outline-color, var(--dsw-alias-border-l3));
+}
+
+.outline:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+/* 危险动作（断开）用错误色文字，hover 底色带红 */
+.danger {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.danger:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover-danger);
+}
+
+/* 按压反馈：轻微缩放，让按钮「听得见」点击 */
+.button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.button:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.icon {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 图标按钮：28px 正方形，只装图标（刷新 / 删除行等） */
+.iconButton {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+
+/* 弱化色只给无强调变体；primary / danger 的变体色优先 */
+.iconButton:not(.primary):not(.danger) {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.iconButton:not(.primary):not(.danger):hover:not(:disabled) {
+  color: var(--dsw-alias-label-primary);
+}

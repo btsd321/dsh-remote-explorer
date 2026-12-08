@@ -22,13 +22,14 @@
  *   pnpm exec tsx scripts/build-plugin.ts [--minify]
  */
 
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
 import { bold, cyan, dim, green, println, ProgressReporter, red } from '../src/cli/output.js';
 import { HANDOFF_PKG_NAME } from '../src/handoff/protocol.js';
+import { collectStylesheets, cssModulesPlugin, footerWithStyles } from './css-modules.js';
 import { toErrorMessage } from '../src/util/errors.js';
 
 /** 仓库根目录（脚本在 scripts/ 下，上一级即根） */
@@ -180,28 +181,74 @@ export async function buildPlugin(options: BuildPluginOptions = {}): Promise<voi
   // 2. 浏览器半 → lib/client.js（classic script，外层包 factory 注册壳）
   //    banner/footer 手工声明 module/exports：esbuild 的 CJS 产物末尾
   //    `module.exports = __toCommonJS(...)` 整体重赋值，footer 返回它即为
-  //    factory 的返回值（含 name/inject/apply）
-  await build({
+  //    factory 的返回值（含 name/inject/apply）。样式分两步：collectStylesheets
+  //    先扫描编译全部 module.css，cssModulesPlugin 在 onLoad 时取类名表并标记
+  //    「被 import 了」；footer 要等 build 完才知道哪些样式真的被引用，所以
+  //    用 write:false 在内存里 build，再自己拼 footer 落盘
+  const stylesheets = collectStylesheets(join(REPO_ROOT, 'src', 'plugin-client'));
+  const clientBanner = `window.__ModuleLoader__.load({ id: ${JSON.stringify(pkg.name)}, factory: (require) => { `
+    + 'var module = { exports: {} }; var exports = module.exports;';
+  const clientResult = await build({
     entryPoints: [join(REPO_ROOT, 'src', 'plugin-client', 'index.tsx')],
     outfile: join(libDirectory, 'client.js'),
     format: 'cjs',
     platform: 'browser',
     target: 'es2020',
     bundle: true,
-    // react 由 __ModuleLoader__ factory 的同步 require 命中平台种子（React 18.2）
+    write: false,
+    // react 由 __ModuleLoader__ factory 的同步 require 命中模块表——dsh 0.2.3 起
+    // 由 @deepseek-ai/dsh-client-ui-react row 提供 React 19.3（0.2.2 及之前由外壳
+    // 种子提供 18.x）。本插件不用 19-only API，两级运行时都能跑；external 必须
+    // 保留，inline 会造成双 React 实例
     external: ['react'],
     // classic JSX transform：产物只做 React.createElement 调用，不依赖自动 runtime
     jsx: 'transform',
     jsxFactory: 'React.createElement',
     jsxFragment: 'React.Fragment',
+    // CSS Modules：源码 import x.module.css → 类名表 + 样式文本（见 scripts/css-modules.ts）
+    plugins: [cssModulesPlugin(stylesheets)],
     define,
     minify,
-    banner: {
-      js: `window.__ModuleLoader__.load({ id: ${JSON.stringify(pkg.name)}, factory: (require) => { `
-        + 'var module = { exports: {} }; var exports = module.exports;',
-    },
-    footer: { js: 'return module.exports; } });' },
+    banner: { js: clientBanner },
   });
+  const clientCode = clientResult.outputFiles[0]?.text;
+  if (clientCode === undefined) throw new Error('浏览器半构建没有产出 client.js');
+  // 有样式时多传 meta：宿主 DocumentStyles 订阅本包的激活状态，自动安装/卸载
+  // <style>（dsh 0.2.2-rc.2 起；更早的宿主忽略 meta 字段，只是没样式不会崩）
+  writeFileSync(join(libDirectory, 'client.js'), `${clientCode}${footerWithStyles(stylesheets)}\n`);
+
+  // 两个浏览器半产物同一条 React 边界，都要断言（handoff 在远端会话里跑，
+  // 漂移只会在远端暴露，本地沙箱看不到）
+  for (const bundle of ['client.js', 'handoff-client.js']) {
+    assertReactExternal(join(libDirectory, bundle));
+  }
+}
+
+/**
+ * 断言浏览器半产物的 React 边界没被破坏。
+ *
+ * react 必须经模块表由宿主提供（external）：产物里要有 `require("react")`，
+ * 且不得出现 react-dom / react/jsx-runtime——前者不在模块表里会直接 require 失败；
+ * 后者是切到 automatic JSX runtime 的信号。注意 jsx-runtime 是**子路径**
+ * （`react/jsx-runtime`），不是 `react-jsx-runtime`；而且 esbuild 的
+ * `external: ['react']` 不匹配子路径，真漂移时 jsx-runtime 会被**内联**而不是
+ * 以 require 形式出现——所以还要断言 classic transform 的签名 `React.createElement`
+ * 仍在，单靠 require 字面量查不出来。
+ *
+ * @param clientBundlePath - 浏览器半 bundle 路径（lib/client.js 或 lib/handoff-client.js）
+ * @throws Error 边界被破坏
+ */
+function assertReactExternal(clientBundlePath: string): void {
+  const code = readFileSync(clientBundlePath, 'utf8');
+  if (!code.includes('require("react")')) {
+    throw new Error(`${clientBundlePath} 里没有 require("react")——external 配置丢失，react 被内联进 bundle 会造成双实例`);
+  }
+  if (/require\("(?:react-dom|react\/jsx-(?:dev-)?runtime)/.test(code)) {
+    throw new Error(`${clientBundlePath} 引用了 react-dom / react/jsx-runtime——这两个不在模块表里，运行时会 require 失败`);
+  }
+  if (!code.includes('.createElement(')) {
+    throw new Error(`${clientBundlePath} 里没有 React.createElement 调用——JSX 可能已切到 automatic runtime，内联了第二份 jsx-runtime`);
+  }
 }
 
 /**

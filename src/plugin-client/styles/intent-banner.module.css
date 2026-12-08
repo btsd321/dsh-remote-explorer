@@ -1,0 +1,35 @@
+/* 交接意图横幅：宿主 toast 底色 + 警告色描边，固定在顶部居中。 */
+
+.banner {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1300;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 560px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  background: var(--dsw-alias-toast-bg);
+  color: var(--dsw-alias-toast-label);
+  border: 1px solid var(--dsw-alias-state-warn-primary);
+  border-radius: var(--dsw-radius-md);
+  box-shadow: var(--dsw-elevation-prominent, 0 8px 24px rgba(0, 0, 0, 0.35));
+}
+
+.banner:focus {
+  outline: none;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.error {
+  color: var(--dsw-alias-state-error-secondary, var(--dsw-alias-state-error-primary));
+}

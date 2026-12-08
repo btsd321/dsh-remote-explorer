@@ -9,12 +9,18 @@
  *              视图，面板未必挂载；overlay 与视图选择无关，用户无需先找面板。
  *              确认才执行（断开/停止都是不可逆动作），执行或取消都清掉 hash
  *              （避免刷新后重复询问）。
+ *
+ *              执行结果：**请求期间横幅保留**（按钮 disabled），失败时显示错误并
+ *              保留横幅让用户重试——此前先 dismiss 再 await，失败时横幅已经消失，
+ *              错误永远显示不出来。成功后才清除 intent 与 hash。
  */
 
 import * as React from 'react';
 import type { ReactNode } from 'react';
 import { postDisconnect } from './api.js';
 import type { RemoteExplorerLocaleKey } from './locales.js';
+import { Button } from './ui/button.js';
+import css from './styles/intent-banner.module.css';
 
 /** intent 横幅 props（locale 面由 slots 框架注入） */
 export interface IntentBannerProps {
@@ -54,6 +60,12 @@ export function IntentBanner(props: IntentBannerProps): ReactNode {
   const { t } = props;
   const [intent, setIntent] = React.useState<Intent | null>(() => parseIntent());
   const [error, setError] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const bannerRef = React.useRef<HTMLDivElement | null>(null);
+
+  // 意图出现时把焦点移进横幅（alertdialog 契约：初始焦点落在内部元素上），
+  // 读屏才会播报这条确认提示
+  React.useEffect(() => { bannerRef.current?.focus(); }, [intent]);
 
   // 执行后远端页面已死、本页可能随后被用户切走；hash 变化（如再次交接）也重读
   React.useEffect(() => {
@@ -66,50 +78,45 @@ export function IntentBanner(props: IntentBannerProps): ReactNode {
 
   const dismiss = (): void => {
     setIntent(null);
+    setError('');
     clearIntentHash();
   };
 
   const run = async (): Promise<void> => {
+    if (busy) return;
     const { id, stop } = intent;
-    dismiss();
+    setBusy(true);
+    setError('');
     try {
       await postDisconnect(id, stop);
+      dismiss();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
     }
   };
 
-  const buttonStyle: React.CSSProperties = {
-    background: 'transparent',
-    color: 'inherit',
-    border: '1px solid rgba(127,127,127,0.5)',
-    borderRadius: 6,
-    padding: '4px 10px',
-    cursor: 'pointer',
-    fontSize: 12,
-  };
-
   return (
-    <div style={{
-      position: 'fixed', top: 12, left: '50%', transform: 'translateX(-50%)',
-      zIndex: 1300, display: 'flex', gap: 8, alignItems: 'center',
-      maxWidth: 560, padding: '8px 12px', fontSize: 13,
-      background: 'rgba(30,30,30,0.92)', color: '#e5e5e5',
-      border: '1px solid rgba(245,158,11,0.6)', borderRadius: 8,
-      boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
-    }}
+    <div
+      ref={bannerRef}
+      className={css.banner}
+      role="alertdialog"
+      aria-modal="false"
+      aria-describedby="dre-intent-desc"
+      aria-label={intent.stop ? t('intentStop') : t('intentDisconnect')}
+      tabIndex={-1}
     >
-      <span style={{ flex: 1 }}>
+      <span id="dre-intent-desc" className={css.text}>
         {intent.stop ? t('intentStop') : t('intentDisconnect')}
-        {error !== '' ? <span style={{ color: '#ef4444' }}>（{error}）</span> : null}
+        {error !== '' && <span className={css.error}>（{error}）</span>}
       </span>
-      <button type="button" style={{ ...buttonStyle, fontWeight: 600 }}
-        onClick={() => { void run(); }}>
+      <Button variant="primary" size="sm" disabled={busy} onClick={() => { void run(); }}>
         {t('intentExecute')}
-      </button>
-      <button type="button" style={buttonStyle} onClick={dismiss}>
+      </Button>
+      <Button variant="outline" size="sm" disabled={busy} onClick={dismiss}>
         {t('intentCancel')}
-      </button>
+      </Button>
     </div>
   );
 }

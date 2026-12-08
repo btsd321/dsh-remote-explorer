@@ -15,9 +15,8 @@
  *   「新标签」target=_blank 弹新页（session.url = 隧道转发后的**远端 dsh
  *   界面**，含远端访问令牌，语义等同 CLI 把 URL 打进终端后用户点开）
  *
- * 样式纪律：不猜 dsh 设计令牌名（错名 = 文字不可见，参考插件踩过 *-fill
- *   当文字色的坑）——中性色一律 inherit/rgba 半透明灰，仅状态点用语义色；
- *   深浅主题都成立。
+ * 样式：宿主 --dsw-* 令牌 + CSS Module（page），与 wsl-panel 共用 Field/Input/Button
+ * 基础控件和 SessionList/LogView 组件。
  */
 
 import * as React from 'react';
@@ -29,7 +28,10 @@ import {
 } from './api.js';
 import { openRemoteWindow } from './remote-window.js';
 import { SshConnectForm } from './ssh-connect-form.js';
-import { STATE_COLORS, STATE_LABEL_KEYS } from '../util/session-display.js';
+import { Button } from './ui/button.js';
+import pageCss from './styles/page.module.css';
+import { SessionList } from './session-list.js';
+import { LogView } from './log-view.js';
 import { DESKTOP, HANDOFF_COUNTDOWN_SECONDS } from './constants.js';
 import { useSessionPolling } from './use-session-polling.js';
 
@@ -51,7 +53,6 @@ export function SshSessionPanel(props: SshSessionPanelProps): ReactNode {
   // ---- 数据状态 ----
   const [hosts, setHosts] = React.useState<SshHostSummary[]>([]);
   const [stopRemote, setStopRemote] = React.useState(true);
-  const logBoxRef = React.useRef<HTMLDivElement | null>(null);
 
   // ---- 会话轮询（提取到共享 Hook，消除与 wsl-panel 的重复） ----
   const {
@@ -86,12 +87,6 @@ export function SshSessionPanel(props: SshSessionPanelProps): ReactNode {
   }, [setLoadError]);
   React.useEffect(() => { void loadHosts(false); }, [loadHosts]);
 
-  // 日志自动滚底
-  React.useEffect(() => {
-    const box = logBoxRef.current;
-    if (box !== null) box.scrollTop = box.scrollHeight;
-  }, [log]);
-
   // 连接已受理（表单回调）：接管选中态与窗口导航意图
   const onConnected = (session: PanelSession, mode: 'current' | 'new' | 'window'): void => {
     pendingNav.current = { sessionId: session.sessionId, mode };
@@ -115,6 +110,9 @@ export function SshSessionPanel(props: SshSessionPanelProps): ReactNode {
     return item.connecting
       || (item.state.tag !== 'disconnected' && item.state.tag !== 'reconnect-exhausted');
   };
+
+  // 日志标题旁显示当前选中的会话名
+  const selected = sessions.find(item => item.sessionId === selectedId);
 
   // 有活跃会话（含连接中与外部视图）的主机集合：连接表单的「已连接」
   // 标记（combobox 浮层 + 按钮形态切换）共用同一判定
@@ -159,27 +157,18 @@ export function SshSessionPanel(props: SshSessionPanelProps): ReactNode {
     }
   };
 
-  // 全局面板自带页头（settings 弹窗时代标题由设置壳显示，迁出后自己给）；
-  // 根容器全高滚动：中央列高度由 layout 决定，内容超长时面板内滚动
+  // 标题与说明由页面壳（remote-session-page）统一；本面板只是 tab 下的一块内容
   return (
-    <div style={{
-      display: 'flex', flexDirection: 'column', gap: 16,
-      padding: '16px 20px', height: '100%', overflowY: 'auto', boxSizing: 'border-box',
-    }}>
-      <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>{t('nav')}</h2>
-      <p style={{ margin: 0, opacity: 0.75, fontSize: 13 }}>{t('sshSectionIntro')}</p>
-
+    <div className={pageCss.panel}>
       {/* ---- 同标签自动切入远端的倒计时（可取消） ---- */}
       {countdown !== null
         ? (
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+          <div className={pageCss.countdown}>
             <span>{t('countdown')} {countdown.seconds}s</span>
-            <button type="button" style={{ color: 'inherit', background: 'transparent',
-              border: '1px solid rgba(127,127,127,0.5)', borderRadius: 6, padding: '2px 8px',
-              cursor: 'pointer', fontSize: 12 }}
+            <Button variant="outline" size="sm"
               onClick={() => { pendingNav.current = null; setCountdown(null); }}>
               {t('cancelCountdown')}
-            </button>
+            </Button>
           </div>
         )
         : null}
@@ -194,189 +183,35 @@ export function SshSessionPanel(props: SshSessionPanelProps): ReactNode {
         onRefreshHosts={() => { void loadHosts(true); }}
       />
 
-      {/* ---- 会话表 ---- */}
+      {/* ---- 会话列表（共享组件，卡片行 + StateDot + 状态胶囊） ---- */}
       <section>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6 }}>
-          <strong style={{ fontSize: 14 }}>{t('sessions')}</strong>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, opacity: 0.75 }}>
+        <div className={pageCss.sectionHead}>
+          <strong>{t('sessions')}</strong>
+          <label className={pageCss.check}>
             <input type="checkbox" checked={stopRemote}
               onChange={event => setStopRemote(event.target.checked)} />
             {t('stopRemote')}
           </label>
         </div>
-        {loadError !== ''
-          ? <div style={{ color: '#ef4444', fontSize: 13, marginBottom: 6 }}>{t('loadError')}：{loadError}</div>
-          : null}
-        {sessions.length === 0
-          ? <div style={{ fontSize: 13, opacity: 0.6 }}>{t('noSessions')}</div>
-          : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {sessions.map(session => renderSessionRow(session, selectedId, t, DESKTOP, {
-                onSelect: setSelectedId,
-                onDisconnect: target => { void onDisconnect(target); },
-              }))}
-            </div>
-          )}
+        <SessionList
+          t={t}
+          sessions={sessions}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          onDisconnect={target => { void onDisconnect(target); }}
+          loadError={loadError}
+          isDesktop={DESKTOP}
+        />
       </section>
 
-      {/* ---- 进度日志 ---- */}
+      {/* ---- 进度日志（共享组件） ---- */}
       <section>
-        <strong style={{ fontSize: 14 }}>{t('log')}</strong>
-        <div ref={logBoxRef} style={{
-          marginTop: 6, height: 240, overflowY: 'auto', whiteSpace: 'pre-wrap',
-          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-          fontSize: 12, lineHeight: 1.5, padding: '6px 8px',
-          border: '1px solid rgba(127,127,127,0.35)', borderRadius: 6,
-        }}>
-          {selectedId === null || log.length === 0
-            ? <span style={{ opacity: 0.55 }}>{t('logEmpty')}</span>
-            : log.map(entry => (
-              <div key={entry.seq}>
-                <span style={{ opacity: 0.55 }}>{entry.ts.slice(11, 19)}</span>
-                {' '}
-                <span style={{ opacity: 0.75 }}>[{entry.kind}]</span>
-                {' '}
-                <span style={entry.kind === 'error' ? { color: '#ef4444' } : undefined}>{entry.text}</span>
-              </div>
-            ))}
+        <div className={pageCss.sectionHead}>
+          <strong>{t('log')}</strong>
+          {selected !== undefined && <span className={pageCss.sectionContext}>{selected.hostAlias}</span>}
         </div>
+        <LogView t={t} log={log} selectedId={selectedId} />
       </section>
-    </div>
-  );
-}
-
-/** 行回调集合 */
-export interface RowActions {
-  /** 选中看日志 */
-  onSelect: (sessionId: string) => void;
-  /** 断开 */
-  onDisconnect: (target: string) => void;
-}
-
-/**
- * 渲染一行会话。
- *
- * @param session - 面板会话对象
- * @param selectedId - 当前选中（高亮）
- * @param t - 翻译函数
- * @param isDesktop - 是否桌面壳（决定行内入口按钮形态）
- * @param actions - 行回调
- * @returns 行内容
- */
-export function renderSessionRow(
-  session: PanelSession,
-  selectedId: string | null,
-  t: (key: RemoteExplorerLocaleKey) => string,
-  isDesktop: boolean,
-  actions: RowActions,
-): ReactNode {
-  const stateTag = session.connecting ? 'connecting' : session.state.tag;
-  const stateLabel = t((STATE_LABEL_KEYS[stateTag] ?? 'stateIdle') as RemoteExplorerLocaleKey);
-  const stateColor = STATE_COLORS[stateTag] ?? '#9ca3af';
-  const missingKeys = session.missingKeyEnvs ?? [];
-  return (
-    <div
-      key={session.sessionId}
-      onClick={() => actions.onSelect(session.sessionId)}
-      style={{
-        display: 'flex', alignItems: 'center', gap: 10, padding: '6px 8px',
-        border: '1px solid rgba(127,127,127,0.3)', borderRadius: 6, cursor: 'pointer',
-        background: session.sessionId === selectedId ? 'rgba(127,127,127,0.12)' : 'transparent',
-        flexWrap: 'wrap',
-      }}
-    >
-      <span title={stateLabel} style={{
-        width: 9, height: 9, borderRadius: '50%', flexShrink: 0,
-        backgroundColor: stateColor, display: 'inline-block',
-      }} />
-      <span style={{ fontWeight: 600, fontSize: 13 }}>{session.hostAlias}</span>
-      <span style={{ fontSize: 12, opacity: 0.7 }}>
-        {session.remoteCwd === '' ? '~' : session.remoteCwd}
-      </span>
-      <span style={{ fontSize: 12, opacity: 0.7 }}>{stateLabel}</span>
-      {session.localPort !== undefined
-        ? <span style={{ fontSize: 12, opacity: 0.7 }}>127.0.0.1:{session.localPort}</span>
-        : null}
-      {session.external === true
-        ? <span style={{ fontSize: 11, opacity: 0.6 }}>{t('external')}</span>
-        : null}
-      {session.connectError !== undefined
-        ? <span style={{ fontSize: 12, color: '#ef4444' }}>{session.connectError}</span>
-        : null}
-      {missingKeys.length > 0
-        ? <span style={{ fontSize: 11, color: '#f59e0b' }} title={missingKeys.join(', ')}>
-          {t('missingKeys')}: {missingKeys.join(', ')}
-        </span>
-        : null}
-      <span style={{ flex: 1 }} />
-      {session.url !== undefined
-        ? (
-          isDesktop
-            ? (
-              // 桌面端单入口：开整窗浮动桌面（跨 origin 导航会被桌面壳甩给系统浏览器）
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  openRemoteWindow({
-                    sessionId: session.sessionId,
-                    url: session.url ?? '',
-                    hostAlias: session.hostAlias,
-                  });
-                }}
-                style={{
-                  background: 'transparent', color: 'inherit', fontSize: 12, fontWeight: 600,
-                  border: '1px solid rgba(127,127,127,0.5)', borderRadius: 6,
-                  padding: '2px 8px', cursor: 'pointer',
-                }}
-              >
-                {t('openWindow')}
-              </button>
-            )
-            : (
-              // 浏览器端双入口：同标签切入 / 新标签
-              <>
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    window.location.href = session.url ?? '';
-                  }}
-                  style={{
-                    background: 'transparent', color: 'inherit', fontSize: 12, fontWeight: 600,
-                    border: '1px solid rgba(127,127,127,0.5)', borderRadius: 6,
-                    padding: '2px 8px', cursor: 'pointer',
-                  }}
-                >
-                  {t('enterCurrent')}
-                </button>
-                <a href={session.url} target="_blank" rel="noreferrer"
-                  onClick={event => event.stopPropagation()}
-                  style={{ fontSize: 13 }}>
-                  {t('openNew')} ↗
-                </a>
-              </>
-            )
-        )
-        : null}
-      {session.external === true
-        ? null
-        : (
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              actions.onDisconnect(session.sessionId);
-            }}
-            style={{
-              background: 'transparent', color: 'inherit', fontSize: 12,
-              border: '1px solid rgba(127,127,127,0.5)', borderRadius: 6,
-              padding: '2px 8px', cursor: 'pointer',
-            }}
-          >
-            {t('disconnect')}
-          </button>
-        )}
     </div>
   );
 }

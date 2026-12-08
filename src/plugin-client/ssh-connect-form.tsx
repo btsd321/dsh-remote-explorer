@@ -1,6 +1,6 @@
 /**
  * @file SSH 连接表单（含高级选项三弹窗）
- * @description 从 ssh-panel.tsx 拆出的连接表单子系统：主机/目录/密码/私钥
+ * @description SSH 连接表单（ssh-panel 的子组件）：主机/目录/密码/私钥
  *              等连接字段、高级选项折叠区（端口/版本/开关 + 跳板机/环境
  *              变量/代理三个弹窗入口）与连接发起。面板（ssh-panel）只保留
  *              会话表、进度日志与轮询编排——表单经 onConnected 回调上抛
@@ -34,9 +34,13 @@ import { OVERLAY_INTENT_ORIGIN } from './remote-window.js';
 import { EnvDialog } from './dialogs/env-dialog.js';
 import { ProxyDialog } from './dialogs/proxy-dialog.js';
 import { JumpHostDialog } from './dialogs/jump-host-dialog.js';
-import { inputStyle, buttonStyle } from './styles.js';
 import { formRuntimeOverrides } from './runtime-options.js';
 import { DESKTOP } from './constants.js';
+import { Button } from './ui/button.js';
+import { IconRefresh } from './ui/icons.js';
+import { Input } from './ui/input.js';
+import { Field } from './field.js';
+import css from './styles/form.module.css';
 
 /** localStorage 里「上次远端目录」的键前缀（按主机别名记忆） */
 const LAST_CWD_KEY_PREFIX = 'dsh-remote-explorer:lastCwd:';
@@ -116,6 +120,14 @@ export function SshConnectForm(props: SshConnectFormProps): ReactNode {
   const [autoNpmRegistry, setAutoNpmRegistry] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [formError, setFormError] = React.useState('');
+
+  // ---- 三个弹窗入口按钮的 ref：弹窗关闭后焦点回到触发按钮 ----
+  const jumpButtonRef = React.useRef<HTMLButtonElement | null>(null);
+  const envButtonRef = React.useRef<HTMLButtonElement | null>(null);
+  const proxyButtonRef = React.useRef<HTMLButtonElement | null>(null);
+
+  // ---- 高级选项折叠区（校验失败时自动展开，让用户看到折叠区里的错误字段） ----
+  const detailsRef = React.useRef<HTMLDetailsElement | null>(null);
 
   // ---- 高级选项弹窗（null = 全关；三个互斥，同时只开一个） ----
   const [openDialog, setOpenDialog] = React.useState<'jump' | 'env' | 'proxy' | null>(null);
@@ -205,7 +217,9 @@ export function SshConnectForm(props: SshConnectFormProps): ReactNode {
   const onConnect = async (mode: 'current' | 'new' | 'window'): Promise<void> => {
     if (host.trim() === '' || busy) return;
     if (deploymentMode === 'existing' && npmRegistry.trim() === '') {
+      // 错误字段在折叠区里：先把折叠区展开，用户才看得到红字与字段
       setFormError(t('npmRegistryRequired'));
+      if (detailsRef.current !== null) detailsRef.current.open = true;
       return;
     }
     setBusy(true);
@@ -268,170 +282,185 @@ export function SshConnectForm(props: SshConnectFormProps): ReactNode {
     }
   };
 
+
+  // existing 模式下「内网 npm 源必填」的字段级错误；不以此禁用按钮——错误文案在折叠区
+  // 里，禁用只会让用户看到一个没有解释的灰按钮。提交时 onConnect 报 formError 并展开折叠
+  const registryError = deploymentMode === 'existing' && npmRegistry.trim() === ''
+    ? t('npmRegistryRequired')
+    : undefined;
+
   return (
-    <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: '1 1 220px' }}>
-          <span style={{ fontSize: 12, opacity: 0.75 }}>{t('host')}</span>
-          <span style={{ display: 'flex', gap: 4 }}>
-            {/* combobox：点开浮层始终列全部主机（datalist 会按残留值过滤，
-                弃用）；已连接主机带标记，选择直通 cwd 记忆 */}
-            <HostPicker
-              value={host}
-              onChange={onHostChange}
-              hosts={hosts}
-              connectedHosts={connectedHostAliases}
-              t={t}
-            />
-            <button type="button" style={buttonStyle} title={t('refreshHosts')}
-              onClick={onRefreshHosts}>↻</button>
-          </span>
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: '2 1 300px' }}>
-          <span style={{ fontSize: 12, opacity: 0.75 }}>{t('cwd')}</span>
-          <input value={cwd} placeholder={t('cwdPlaceholder')} style={inputStyle}
-            onChange={event => setCwd(event.target.value)} />
-        </label>
+    <section className={css.form}>
+      <div className={css.fields}>
+        <Field label={t('host')} helper={t('hostHelper')}>
+          {({ id, describedBy }) => (
+            <span className={css.inlineRow}>
+              <HostPicker
+                id={id}
+                describedBy={describedBy}
+                value={host}
+                onChange={onHostChange}
+                hosts={hosts}
+                connectedHosts={connectedHostAliases}
+                t={t}
+              />
+              <Button variant="ghost" size="sm" aria-label={t('refreshHosts')}
+                icon={<IconRefresh />} title={t('refreshHosts')} onClick={onRefreshHosts} />
+            </span>
+          )}
+        </Field>
+        <Field label={t('cwd')} helper={t('cwdHelper')}>
+          {({ id, describedBy }) => (
+            <Input id={id} aria-describedby={describedBy} mono
+              value={cwd} placeholder={t('cwdPlaceholder')}
+              onChange={event => setCwd(event.target.value)} />
+          )}
+        </Field>
+        <Field label={t('password')} helper={t('passwordWarning')}>
+          {({ id, describedBy }) => (
+            <Input id={id} aria-describedby={describedBy} type="password" autoComplete="off"
+              value={password} onChange={event => setPassword(event.target.value)} />
+          )}
+        </Field>
       </div>
 
-      <details>
-        <summary style={{ cursor: 'pointer', fontSize: 13, opacity: 0.75 }}>{t('advanced')}</summary>
-        {/* 高级选项三弹窗入口：连接前可配（全局记忆；跳板机按主机类型分流） */}
-        <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-          <button type="button" style={buttonStyle}
-            onClick={() => { setOpenDialog('jump'); }}>{t('advancedJump')}</button>
-          <button type="button" style={buttonStyle}
-            onClick={() => { setOpenDialog('env'); }}>{t('advancedEnv')}</button>
-          <button type="button" style={buttonStyle}
-            onClick={() => { setOpenDialog('proxy'); }}>{t('advancedProxy')}</button>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 8, marginTop: 8 }}>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span style={{ fontSize: 12, opacity: 0.75 }}>{t('localPort')}</span>
-            <input value={localPort} inputMode="numeric" style={inputStyle}
-              onChange={event => setLocalPort(event.target.value)} />
-          </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span style={{ fontSize: 12, opacity: 0.75 }}>{t('privateKey')}</span>
-            <input value={privateKey} style={inputStyle}
-              onChange={event => setPrivateKey(event.target.value)} />
-          </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span style={{ fontSize: 12, opacity: 0.75 }}>{t('nodeVersion')}</span>
-            <VersionPicker value={nodeVersion} onChange={setNodeVersion}
-              versions={nodeVersions} placeholder="v24 最新稳定版（留空默认）" />
-          </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span style={{ fontSize: 12, opacity: 0.75 }}>{t('dshVersion')}</span>
-            <VersionPicker value={dshVersion} onChange={setDshVersion}
-              versions={dshVersions} />
-          </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span style={{ fontSize: 12, opacity: 0.75 }}>{t('deploymentMode')}</span>
-            <select value={deploymentMode ?? 'auto'} style={inputStyle}
-              onChange={event => { onDeploymentModeChange(event.target.value as DeploymentMode); }}>
-              <option value="auto">{t('deploymentModeAuto')}</option>
-              <option value="existing">{t('deploymentModeExisting')}</option>
-              <option value="offline">{t('deploymentModeOffline')}</option>
-            </select>
-          </label>
-          {deploymentMode === 'existing'
-            ? (
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <span style={{ fontSize: 12, opacity: 0.75 }}>{t('existingNodePath')}</span>
-                <input value={nodePath} placeholder="/opt/node/bin/node（留空 = 从 PATH 探测）"
-                  style={inputStyle} onChange={event => setNodePath(event.target.value)} />
-              </label>
-            )
-            : null}
-          {deploymentMode !== 'offline'
-            ? (
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <span style={{ fontSize: 12, opacity: 0.75 }}>{t('npmRegistry')}</span>
-                <input value={deploymentMode === 'existing' ? npmRegistry : autoNpmRegistry}
-                  placeholder="https://nexus.example.com/repository/npm/（existing 必填）"
-                  style={inputStyle} onChange={event => deploymentMode === 'existing'
-                    ? setNpmRegistry(event.target.value) : setAutoNpmRegistry(event.target.value)} />
-              </label>
-            )
-            : null}
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span style={{ fontSize: 12, opacity: 0.75 }}>{t('localResourceDownload')}</span>
-            <select value={localResourceDownload} style={inputStyle}
-              onChange={event => { onLocalResourceDownloadChange(event.target.value as LocalResourceDownloadMode); }}>
-              <option value="auto">{t('localResourceDownloadAuto')}</option>
-              <option value="always">{t('localResourceDownloadAlways')}</option>
-              <option value="off">{t('localResourceDownloadOff')}</option>
-            </select>
-          </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
-            <input type="checkbox" checked={forceRestart}
-              onChange={event => setForceRestart(event.target.checked)} />
-            {t('forceRestart')}
-          </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
-            <input type="checkbox" checked={refreshMirrors}
-              onChange={event => setRefreshMirrors(event.target.checked)} />
-            {t('refreshMirrors')}
-          </label>
+      <details ref={detailsRef} className={css.disclosure}>
+        <summary className={css.summary}>
+          <span className={css.chevron} aria-hidden="true" />
+          {t('advanced')}
+        </summary>
+        <div className={css.disclosureBody}>
+          {/* 高级选项三弹窗入口：连接前可配（全局记忆；跳板机按主机类型分流） */}
+          <div className={css.dialogEntries}>
+            <Button ref={jumpButtonRef} variant="outline" size="sm" onClick={() => { setOpenDialog('jump'); }}>{t('advancedJump')}</Button>
+            <Button ref={envButtonRef} variant="outline" size="sm" onClick={() => { setOpenDialog('env'); }}>{t('advancedEnv')}</Button>
+            <Button ref={proxyButtonRef} variant="outline" size="sm" onClick={() => { setOpenDialog('proxy'); }}>{t('advancedProxy')}</Button>
+          </div>
+          <div className={css.fields}>
+            <Field label={t('privateKey')}>
+              {({ id }) => (
+                <Input id={id} mono value={privateKey} placeholder="~/.ssh/id_ed25519"
+                  onChange={event => setPrivateKey(event.target.value)} />
+              )}
+            </Field>
+            <Field label={t('localPort')}>
+              {({ id }) => (
+                <Input id={id} inputMode="numeric" value={localPort} placeholder="0"
+                  onChange={event => setLocalPort(event.target.value)} />
+              )}
+            </Field>
+            <Field label={t('nodeVersion')}>
+              {({ id }) => (
+                <VersionPicker id={id} value={nodeVersion} onChange={setNodeVersion}
+                  versions={nodeVersions} placeholder={nodeVersions[0] ?? 'v24'} />
+              )}
+            </Field>
+            <Field label={t('dshVersion')}>
+              {({ id }) => (
+                <VersionPicker id={id} value={dshVersion} onChange={setDshVersion} versions={dshVersions} />
+              )}
+            </Field>
+            <Field label={t('deploymentMode')}>
+              {({ id }) => (
+                <select id={id} className={css.select} value={deploymentMode ?? 'auto'}
+                  onChange={event => { onDeploymentModeChange(event.target.value as DeploymentMode); }}>
+                  <option value="auto">{t('deploymentModeAuto')}</option>
+                  <option value="existing">{t('deploymentModeExisting')}</option>
+                  <option value="offline">{t('deploymentModeOffline')}</option>
+                </select>
+              )}
+            </Field>
+            {deploymentMode === 'existing'
+              ? (
+                <Field label={t('existingNodePath')}>
+                  {({ id }) => (
+                    <Input id={id} mono value={nodePath} placeholder="/opt/node/bin/node"
+                      onChange={event => setNodePath(event.target.value)} />
+                  )}
+                </Field>
+              )
+              : null}
+            {deploymentMode !== 'offline'
+              ? (
+                <Field label={t('npmRegistry')} error={registryError}>
+                  {({ id, describedBy }) => (
+                    <Input id={id} aria-describedby={describedBy} mono
+                      value={deploymentMode === 'existing' ? npmRegistry : autoNpmRegistry}
+                      placeholder="https://nexus.example.com/repository/npm/"
+                      onChange={event => (deploymentMode === 'existing'
+                        ? setNpmRegistry(event.target.value)
+                        : setAutoNpmRegistry(event.target.value))} />
+                  )}
+                </Field>
+              )
+              : null}
+            <Field label={t('localResourceDownload')}>
+              {({ id }) => (
+                <select id={id} className={css.select} value={localResourceDownload}
+                  onChange={event => { onLocalResourceDownloadChange(event.target.value as LocalResourceDownloadMode); }}>
+                  <option value="auto">{t('localResourceDownloadAuto')}</option>
+                  <option value="always">{t('localResourceDownloadAlways')}</option>
+                  <option value="off">{t('localResourceDownloadOff')}</option>
+                </select>
+              )}
+            </Field>
+            <label className={css.check}>
+              <input type="checkbox" checked={forceRestart}
+                onChange={event => setForceRestart(event.target.checked)} />
+              {t('forceRestart')}
+            </label>
+            <label className={css.check}>
+              <input type="checkbox" checked={refreshMirrors}
+                onChange={event => setRefreshMirrors(event.target.checked)} />
+              {t('refreshMirrors')}
+            </label>
+          </div>
         </div>
       </details>
 
-      <label style={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 420 }}>
-        <span style={{ fontSize: 12, opacity: 0.75 }}>{t('password')}</span>
-        <input type="password" value={password} autoComplete="off" style={inputStyle}
-          onChange={event => setPassword(event.target.value)} />
-        <span style={{ fontSize: 11, opacity: 0.6 }}>{t('passwordWarning')}</span>
-      </label>
-
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+      <div className={css.footer}>
         {host.trim() !== '' && connectedHostAliases.has(host.trim())
           ? (
             // 选中已连接主机：按钮组整体切换为「断开」（含连接中与外部视图的
             // 主机都算已连接；断开逻辑在面板层——需要会话表数据）
-            <button type="button" style={{ ...buttonStyle, fontWeight: 600 }}
-              disabled={busy}
-              onClick={() => { void onDisconnectHost(host.trim()); }}>
+            <Button variant="danger" disabled={busy} onClick={() => { void onDisconnectHost(host.trim()); }}>
               {busy ? t('connecting') : t('disconnect')}
-            </button>
+            </Button>
           )
           : DESKTOP
             ? (
               // 桌面端单入口：就绪后开整窗浮动桌面（桌面壳无跨 origin 导航能力）
-              <button type="button" style={{ ...buttonStyle, fontWeight: 600 }}
-                disabled={busy || host.trim() === ''}
+              <Button variant="primary" disabled={busy || host.trim() === ''}
                 onClick={() => { void onConnect('window'); }}>
                 {busy ? t('connecting') : t('connectWindow')}
-              </button>
+              </Button>
             )
             : (
               // 浏览器端双入口（VS Code 语义）：当前标签 = 就绪后同标签切入；新标签 = 本页留守管理
               <>
-                <button type="button" style={{ ...buttonStyle, fontWeight: 600 }}
-                  disabled={busy || host.trim() === ''}
+                <Button variant="primary" disabled={busy || host.trim() === ''}
                   onClick={() => { void onConnect('current'); }}>
                   {busy ? t('connecting') : t('connectCurrent')}
-                </button>
-                <button type="button" style={buttonStyle}
-                  disabled={busy || host.trim() === ''}
+                </Button>
+                <Button variant="outline" disabled={busy || host.trim() === ''}
                   onClick={() => { void onConnect('new'); }}>
                   {t('connectNew')}
-                </button>
+                </Button>
               </>
             )}
         {formError !== ''
-          ? <span style={{ color: '#ef4444', fontSize: 13 }}>{t('connectError')}：{formError}</span>
+          ? <p className={css.formError} role="alert">{t('connectError')}：{formError}</p>
           : null}
       </div>
 
       {/* ---- 高级选项弹窗（三选一挂载；共享 DialogShell 浮层）。环境变量
           弹窗读写 ssh 域——高级选项按传输形态分域存储 ---- */}
       {openDialog === 'jump'
-        ? <JumpHostDialog hostValue={host} hosts={hosts} onClose={closeDialog}
+        ? <JumpHostDialog hostValue={host} hosts={hosts} onClose={closeDialog} triggerRef={jumpButtonRef}
           onSaved={entries => { setJumpEntries(entries); }} t={t} />
         : null}
-      {openDialog === 'env' ? <EnvDialog transportType="ssh" onClose={closeDialog} t={t} /> : null}
-      {openDialog === 'proxy' ? <ProxyDialog onClose={closeDialog} t={t} /> : null}
+      {openDialog === 'env' ? <EnvDialog transportType="ssh" onClose={closeDialog} t={t} triggerRef={envButtonRef} /> : null}
+      {openDialog === 'proxy' ? <ProxyDialog onClose={closeDialog} t={t} triggerRef={proxyButtonRef} /> : null}
     </section>
   );
 }
@@ -449,3 +478,4 @@ function stripJumpPasswords(entries: readonly JumpEntry[]): JumpEntry[] {
     ...(entry.identityFile !== undefined ? { identityFile: entry.identityFile } : {}),
   }));
 }
+
