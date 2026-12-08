@@ -29,6 +29,7 @@ import {
 } from './api.js';
 import { openRemoteWindow } from './remote-window.js';
 import { SshConnectForm } from './ssh-connect-form.js';
+import { Button } from './ui/button.js';
 import { SessionList } from './session-list.js';
 import { LogView } from './log-view.js';
 import { DESKTOP, HANDOFF_COUNTDOWN_SECONDS } from './constants.js';
@@ -168,12 +169,10 @@ export function SshSessionPanel(props: SshSessionPanelProps): ReactNode {
         ? (
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
             <span>{t('countdown')} {countdown.seconds}s</span>
-            <button type="button" style={{ color: 'inherit', background: 'transparent',
-              border: '1px solid rgba(127,127,127,0.5)', borderRadius: 6, padding: '2px 8px',
-              cursor: 'pointer', fontSize: 12 }}
+            <Button variant="outline" size="sm"
               onClick={() => { pendingNav.current = null; setCountdown(null); }}>
               {t('cancelCountdown')}
-            </button>
+            </Button>
           </div>
         )
         : null}
