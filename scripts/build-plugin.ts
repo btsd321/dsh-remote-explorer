@@ -235,6 +235,9 @@ export async function buildPlugin(options: BuildPluginOptions = {}): Promise<voi
  * @throws Error 有样式没进产物
  */
 function assertStylesInBundle(clientBundlePath: string, table: CssModuleTable): void {
+  if (table.size === 0) {
+    throw new Error('没有扫描到任何 module.css——扫描根失效或样式文件被移走，会以无样式形态发布');
+  }
   const code = readFileSync(clientBundlePath, 'utf8');
   const missing = [...table.values()]
     .map(entry => entry.fileId)

@@ -126,10 +126,13 @@ export function scopeCssModules(source: string, hash: string): {
       continue;
     }
     if (inDeclarations.includes(true)) {
-      // 声明体内：只改 animation / animation-name 引用
-      out.push(token.replace(/(animation(?:-name)?\s*:\s*)([A-Za-z_][\w-]*)/g, (m, head: string, name: string) => {
-        const scoped = keyframes[name];
-        return scoped === undefined ? m : `${head}${scoped}`;
+      // 声明体内：只改 animation / animation-name 的**取值**里的动画名。
+      // 取值可能有多段（`200ms fade`、`fade, pulse`），所以对整段值逐个标识符
+      // 与已知 keyframes 名比对，而不是只匹配第一个 token——否则名字不在首位的
+      // 引用不会被改写，而 @keyframes 定义已被哈希，动画会静默失效。
+      out.push(token.replace(/(animation(?:-name)?\s*:\s*)([^;}]*)/g, (_m, head: string, value: string) => {
+        const scopedValue = value.replace(/[A-Za-z_][\w-]*/g, (name: string) => keyframes[name] ?? name);
+        return `${head}${scopedValue}`;
       }));
       continue;
     }

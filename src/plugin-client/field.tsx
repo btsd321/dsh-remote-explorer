@@ -35,16 +35,21 @@ export function Field(props: FieldProps): ReactNode {
   const { label, children, helper, error, className } = props;
   const id = React.useId();
   const hasError = error !== undefined && error !== '';
-  const describedBy = hasError ? `${id}-error` : helper !== undefined ? `${id}-helper` : '';
+  // 错误优先于 helper 作为控件的描述（两者只留一个 id，避免 aria-describedby 指向空节点）
+  let describedBy = '';
+  if (hasError) describedBy = `${id}-error`;
+  else if (helper !== undefined) describedBy = `${id}-helper`;
+
+  // 底部一行：错误 > helper > 无（拆开写，不用嵌套三元）
+  let footer: ReactNode = null;
+  if (hasError) footer = <p id={`${id}-error`} className={css.fieldError} role="alert">{error}</p>;
+  else if (helper !== undefined) footer = <p id={`${id}-helper`} className={css.helper}>{helper}</p>;
+
   return (
     <div className={cx(css.field, className)} data-invalid={hasError || undefined}>
       <label className={css.label} htmlFor={id}>{label}</label>
       {children({ id, describedBy })}
-      {hasError && error !== undefined
-        ? <p id={`${id}-error`} className={css.fieldError} role="alert">{error}</p>
-        : helper !== undefined
-          ? <p id={`${id}-helper`} className={css.helper}>{helper}</p>
-          : null}
+      {footer}
     </div>
   );
 }
