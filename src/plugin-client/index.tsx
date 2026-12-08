@@ -33,6 +33,10 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client';
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client';
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client';
 import { en, zh, type RemoteExplorerLocaleKey } from './locales.js';
+import baseCss from './styles/base.module.css';
+// B1 临时：复刻件在 B2–B4 才被业务组件引用，这里挂一段样式演示让它们进 bundle
+// 以验证 CSS Module 管线（meta.stylesheets）；B4 删菜单页时一并删掉
+import { StylePipelineProbe } from './style-pipeline-probe.js';
 import { RemoteSessionsIcon } from './icon.js';
 import { IntentBanner } from './intent-banner.js';
 import { RemoteWindowOverlay } from './remote-window.js';
@@ -161,7 +165,7 @@ function RemoteSessionRouter(props: RemoteSessionRouterProps): ReactNode {
   if (activeView === 'menu') {
     const showWsl = isWindowsPlatform();
     return (
-      <div style={{
+      <div className={baseCss.scope} style={{
         display: 'flex', flexDirection: 'column', gap: 16,
         padding: '16px 20px', height: '100%', boxSizing: 'border-box',
       }}>
@@ -212,13 +216,14 @@ function RemoteSessionRouter(props: RemoteSessionRouterProps): ReactNode {
             </button>
           </div>
         )}
+        <StylePipelineProbe />
       </div>
     );
   }
 
   // 子面板视图：顶部返回按钮 + 对应面板
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+    <div className={baseCss.scope} style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <div style={{ padding: '8px 20px 0', flexShrink: 0 }}>
         <button
           type="button"
