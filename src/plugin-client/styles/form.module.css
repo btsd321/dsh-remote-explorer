@@ -1,0 +1,183 @@
+/* 连接表单：字段行网格、label/helper 层级、折叠区、按钮行、内联错误。
+   字段标签 12px 次级色，helper 11px 三级色——三级层次不靠颜色区分，
+   靠字号与位置（label 在上、helper 在下）。 */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px 16px;
+  max-width: 720px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.field[data-invalid] .label {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+/* label 与控件同一点击区（用 htmlFor 关联，不用包裹 label 以免嵌套 button） */
+.label {
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.helper {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.fieldError {
+  margin: 0;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  color: var(--dsw-alias-state-error-primary);
+}
+
+/* 主机行：combobox + 刷新按钮并排 */
+.inlineRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.inlineRow > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 原生 select：显式配色（Windows 深色下默认白底黑字）；盒模型与 Input 对齐 */
+.select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 28px 0 8px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--dsw-alias-label-primary);
+  background-color: var(--dsw-alias-bg-layer-1);
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-md);
+  cursor: pointer;
+}
+
+.select:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+/* 复选框行：label 与控件同一点击区，整行可点 */
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--dsh-content-font-size, 14px);
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.check input {
+  margin: 0;
+  accent-color: var(--dsw-alias-state-business-primary);
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
+.check input:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+/* 高级选项折叠：用 <details>，summary 自绘 chevron（dsh-ssh .groupChevron 同款 120ms 旋转） */
+.disclosure {
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  padding-top: 12px;
+}
+
+.summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  margin-left: -6px;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  border-radius: var(--dsw-radius-sm);
+  list-style: none;
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.summary:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.summary:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.chevron {
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 120ms ease;
+  flex: none;
+  margin-bottom: 2px;
+}
+
+.disclosure[open] .chevron {
+  transform: rotate(45deg);
+  margin-bottom: 0;
+}
+
+.disclosureBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+/* 高级选项里三个弹窗入口 */
+.dialogEntries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 底部按钮行：主按钮 + 次按钮 + 错误 */
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.formError {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  color: var(--dsw-alias-state-error-primary);
+}

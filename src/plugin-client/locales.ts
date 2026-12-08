@@ -9,9 +9,9 @@ export type RemoteExplorerLocaleKey =
   | 'nav' | 'sectionIntro'
   | 'sshSectionIntro' | 'wslSectionIntro'
   | 'menuSsh' | 'menuWsl'
-  | 'host' | 'hostPlaceholder' | 'refreshHosts'
+  | 'host' | 'hostPlaceholder' | 'hostHelper' | 'refreshHosts'
   | 'hostPickerNoMatch' | 'hostDisconnectExternal'
-  | 'cwd' | 'cwdPlaceholder'
+  | 'cwd' | 'cwdPlaceholder' | 'cwdHelper'
   | 'advanced' | 'localPort' | 'forceRestart' | 'refreshMirrors'
   | 'nodeVersion' | 'dshVersion' | 'privateKey'
   | 'localResourceDownload' | 'localResourceDownloadAuto' | 'localResourceDownloadAlways' | 'localResourceDownloadOff'
@@ -40,7 +40,7 @@ export type RemoteExplorerLocaleKey =
   | 'jumpTarget' | 'jumpIdentity' | 'jumpPassword' | 'jumpPasswordHint'
   | 'jumpAddRow' | 'jumpRemoveRow'
   | 'jumpChainSourceConfig' | 'jumpChainSourcePanel'
-  | 'wslDistro' | 'wslDistroPlaceholder' | 'wslUser' | 'wslUserPlaceholder'
+  | 'wslDistro' | 'wslDistroPlaceholder' | 'wslUser' | 'wslUserPlaceholder' | 'wslUserHelper'
   | 'wslNoDistros' | 'wslVersion' | 'wslState'
   | 'wslStateRunning' | 'wslStateStopped' | 'wslDefault'
   | 'refreshDistros'
@@ -56,11 +56,13 @@ export const zh: Record<RemoteExplorerLocaleKey, string> = {
   menuWsl: 'WSL 会话',
   host: '主机',
   hostPlaceholder: 'ssh config 别名，或 user@host[:port]',
+  hostHelper: '支持 ssh config 别名，或直接输入 user@host[:port]',
   refreshHosts: '刷新主机列表',
   hostPickerNoMatch: '没有匹配的主机（也可直填 user@host[:port]）',
   hostDisconnectExternal: '该主机的会话由其他本机进程维持，请在对应进程或 CLI 中断开',
   cwd: '远端目录',
-  cwdPlaceholder: '/home/you/project（留空 = 远端家目录）',
+  cwdPlaceholder: '/home/you/project',
+  cwdHelper: '留空使用远端家目录',
   advanced: '高级选项',
   localPort: '本机端口（0 = 自动分配）',
   forceRestart: '强制重启远端 dsh',
@@ -170,7 +172,8 @@ export const zh: Record<RemoteExplorerLocaleKey, string> = {
   wslDistro: '发行版',
   wslDistroPlaceholder: '选择 WSL 发行版',
   wslUser: '用户名',
-  wslUserPlaceholder: '留空 = 默认用户',
+  wslUserPlaceholder: 'ubuntu',
+  wslUserHelper: '留空使用发行版默认用户',
   wslNoDistros: '未检测到 WSL 发行版',
   wslVersion: '版本',
   wslState: '状态',
@@ -192,11 +195,13 @@ export const en: Record<RemoteExplorerLocaleKey, string> = {
   menuWsl: 'WSL Sessions',
   host: 'Host',
   hostPlaceholder: 'ssh config alias, or user@host[:port]',
+  hostHelper: 'Accepts an ssh config alias or user@host[:port]',
   refreshHosts: 'Refresh host list',
   hostPickerNoMatch: 'No matching host (you can also type user@host[:port])',
   hostDisconnectExternal: 'The sessions of this host are maintained by other local processes; disconnect from that process or the CLI',
   cwd: 'Remote directory',
-  cwdPlaceholder: '/home/you/project (empty = remote home)',
+  cwdPlaceholder: '/home/you/project',
+  cwdHelper: 'Empty uses the remote home directory',
   advanced: 'Advanced',
   localPort: 'Local port (0 = auto)',
   forceRestart: 'Force-restart remote dsh',
@@ -306,7 +311,8 @@ export const en: Record<RemoteExplorerLocaleKey, string> = {
   wslDistro: 'Distribution',
   wslDistroPlaceholder: 'Select a WSL distribution',
   wslUser: 'Username',
-  wslUserPlaceholder: 'empty = default user',
+  wslUserPlaceholder: 'ubuntu',
+  wslUserHelper: 'Empty uses the distribution default user',
   wslNoDistros: 'No WSL distributions found',
   wslVersion: 'Version',
   wslState: 'State',
