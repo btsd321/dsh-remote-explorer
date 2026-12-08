@@ -7,7 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { scopeCssModules } from '../../scripts/css-modules.js';
+import { aggregateCss, scopeCssModules, type CssModuleTable } from '../../scripts/css-modules.js';
 
 test('scopeCssModules：选择器位置的类名被哈希，数字与小数值不受影响', () => {
   const { css, classes } = scopeCssModules('.row { opacity: 0.5; margin: .25em; }', 'abc123');
@@ -71,4 +71,27 @@ test('scopeCssModules：url() 与 content 里的点号开头 token 不被当作�
   const { css, classes } = scopeCssModules('.i { background: url(./x.svg); content: ".x"; }', 'h9');
   assert.equal(css, '.dre-i_h9 { background: url(./x.svg); content: ".x"; }');
   assert.deepEqual(Object.keys(classes), ['i']);
+});
+
+/** 构造一条编译结果（aggregateCss 只读 fileId 与 css） */
+function entry(fileId: string, css: string) {
+  return { fileId, classes: {}, keyframes: {}, css };
+}
+
+test('aggregateCss：按 fileId 排序，与 Map 插入顺序无关', () => {
+  const table: CssModuleTable = new Map([
+    ['/b/x.module.css', entry('ui/x.module.css', '.x{}')],
+    ['/a/y.module.css', entry('styles/y.module.css', '.y{}')],
+  ]);
+  const out = aggregateCss(table);
+  assert.ok(out.indexOf('styles/y.module.css') < out.indexOf('ui/x.module.css'), out);
+});
+
+test('aggregateCss：每个文件带 /* fileId */ 标记（构建产物据此断言）', () => {
+  const table: CssModuleTable = new Map([['/a/x.module.css', entry('styles/x.module.css', '.x{}')]]);
+  assert.ok(aggregateCss(table).includes('/* styles/x.module.css */'));
+});
+
+test('aggregateCss：空表返回空串', () => {
+  assert.equal(aggregateCss(new Map()), '');
 });

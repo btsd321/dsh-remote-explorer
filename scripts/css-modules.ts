@@ -3,17 +3,21 @@
  * @description 让浏览器半源码能用 `import css from './x.module.css'`，与 dsh 第一方
  *              包和 zhu1090093659/dsh-web 的 dsh-ssh 同一写法。产物不落 .css 文件——
  *              每个 module.css 在构建期变成一个 JS 模块（`export default { 原始类名: 哈希类名 }`），
- *              CSS 文本按文件收集，由 build-plugin 写进 `__ModuleLoader__.load` 的
- *              `meta.stylesheets`，宿主 ui-renderer 的 DocumentStyles 负责安装/卸载。
+ *              CSS 文本按文件汇总，由 build-plugin 注入成 `__DRE_CSS__`，运行时由
+ *              ui/style-host.tsx 装成一个共享的 `<style>`（详见该文件头）。
  *
  * 为什么要哈希类名：插件与宿主、其他插件共用一个 document，`.row` `.input` 这种
  *              名字一撞就互相覆盖。哈希输入是「相对扫描根的路径」，不含绝对路径与机器信息，
  *              保证不同机器、不同 cwd 构建产物一致（dsh-web 的注释特别强调过这点）。
  *
- * 为什么分两步（collectStylesheets → cssModulesPlugin）：esbuild 的 footer 只接受
- *              字符串，而样式要随 factory 一起下发，所以必须在 build 之前就把全部 module.css
- *              编译好；插件 onLoad 只是复用编译结果，并记录哪些文件真的被 import 了——
- *              没被引用的样式不下发（见 {@link footerWithStyles}）。
+ * 为什么 build 之前就先编译：类名表与汇总 CSS 都要注入成 define 常量
+ *              （`__DRE_CSS__`），必须在 esbuild 开始前准备好；onLoad 只复用结果。
+ *
+ * 为什么不用宿主 meta.stylesheets：那是 dsh **0.2.3-alpha.1** 才有的机制
+ *              （0.2.2-rc.x 的 ui-renderer 里没有 DocumentStyles），而本插件仍承诺
+ *              0.2.2-rc.2 起的宿主。样式改为插件自己以 React 元素渲染 <style>
+ *              （dsh 官方 ui-plugin.md 允许「组件局部样式渲染为 React 元素，
+ *              卸载即移除」），对所有受支持版本一致生效。
  *
  * 为什么不用 esbuild 自带的 css loader：它会为每个 .css 单独 emit 文件并要求
  *              用 `<link>` 引入，而 dsh 的浏览器半只有一个 `client.js`，没有静态资源通道。
@@ -40,7 +44,7 @@ const NAMESPACE = 'dre-css-module';
 
 /** 一个 module.css 的编译结果 */
 interface CompiledCssModule {
-  /** 相对扫描根的路径（统一正斜杠），作为 meta.stylesheets 的键与哈希输入 */
+  /** 相对扫描根的路径（统一正斜杠），既是哈希输入，也是产物里的样式分组标记 */
   fileId: string;
   /** 原始类名 → 哈希类名 */
   classes: Record<string, string>;
@@ -48,8 +52,6 @@ interface CompiledCssModule {
   keyframes: Record<string, string>;
   /** 替换好类名与 keyframes 名的 CSS 文本 */
   css: string;
-  /** 是否被 bundle 里的模块 import 过（插件 onLoad 时标记） */
-  imported: boolean;
 }
 
 /** 编译结果表：键是绝对路径（统一正斜杠） */
@@ -171,25 +173,27 @@ export function collectStylesheets(sourceRoot: string): CssModuleTable {
     const fileId = relative(root, abs).replaceAll('\\', '/');
     const hash = createHash('sha1').update(fileId).digest('hex').slice(0, HASH_LENGTH);
     const { css, classes, keyframes } = scopeCssModules(readFileSync(abs, 'utf8'), hash);
-    table.set(abs, { fileId, classes, keyframes, css, imported: false });
+    table.set(abs, { fileId, classes, keyframes, css });
   }
   return table;
 }
 
 /**
- * 生成注册壳 footer：只下发被 import 过的样式；一个都没有时保持原样。
+ * 汇总全部编译后的 CSS 文本（按 fileId 排序，与文件系统遍历顺序无关）。
  *
- * @param table - 编译结果表（build 之后，imported 标记已就位）
- * @returns footer 脚本片段
+ * 不按「是否被 import」过滤：按 import 过滤需要两遍构建（先跑一遍才知道谁被引用），
+ * 而扫描根下都是本插件自己的样式。代价是未被引用的 module.css 也会进产物——
+ * 所以删组件时要连带删它的 module.css（build-plugin 的 assertStylesInBundle
+ * 反向盯着「该进的必须进」，这条盯着「不该留的别留」靠人工）。
+ *
+ * @param table - collectStylesheets 的产物
+ * @returns 可直接塞进 <style> 的 CSS 文本
  */
-export function footerWithStyles(table: CssModuleTable): string {
-  const entries = [...table.values()]
-    .filter((entry) => entry.imported)
+export function aggregateCss(table: CssModuleTable): string {
+  return [...table.values()]
     .sort((a, b) => Number(a.fileId > b.fileId) - Number(a.fileId < b.fileId))
-    .map(({ fileId, css }) => `${JSON.stringify(fileId)}: { text: () => ${JSON.stringify(css)} }`)
-    .join(', ');
-  if (entries === '') return 'return module.exports; } });';
-  return `return module.exports; }, meta: () => ({ stylesheets: { ${entries} } }) });`;
+    .map((entry) => `/* ${entry.fileId} */\n${entry.css}`)
+    .join('\n');
 }
 
 /**
@@ -214,7 +218,6 @@ export function cssModulesPlugin(table: CssModuleTable): Plugin {
         if (compiled === undefined) {
           throw new Error(`css-modules：${args.path} 不在编译结果表里——它是否位于 collectStylesheets 的扫描目录之外？`);
         }
-        compiled.imported = true;
         return {
           contents: `export default ${JSON.stringify(compiled.classes)};`,
           loader: 'js',
