@@ -91,28 +91,66 @@ export async function isWslAvailable(): Promise<boolean> {
  * 列出所有已安装的 WSL 发行版（过滤非用户发行版）。
  *
  * 结果带模块级缓存；发行版安装/卸载后需调 {@link refreshWslCache} 失效。
- * WSL 未安装或不可用时返回空数组（graceful fallback），不抛错。
+ * 查询失败与「确实没有发行版」在这里被压成同一个空数组——需要区分原因时
+ * 用 {@link probeWslDistros}。
  *
  * @returns 发行版信息列表
  */
 export async function listWslDistros(): Promise<WslDistroInfo[]> {
-  if (cachedDistros !== undefined) return cachedDistros;
+  return (await probeWslDistros()).distros;
+}
 
-  // WSL 不可用时静默返回空列表——调用方据此判断是否展示 WSL 选项
+/** 发行版探测结果：把「查询失败」与「没有发行版」分开，供面板如实展示 */
+export interface WslDistroProbe {
+  /** 已安装的用户发行版（失败时为空数组） */
+  distros: WslDistroInfo[];
+  /** 查询失败原因（undefined = 查询成功，distros 为空即确实没装） */
+  error: string | undefined;
+}
+
+/**
+ * 探测 WSL 发行版，并保留失败原因。
+ *
+ * 为什么需要它：面板此前只说「WSL 未安装」，但 wsl.exe 超时、服务没启动、
+ * 输出编码不符等都会落到「空列表」，用户被指向 `wsl --install` 而其实 WSL
+ * 是装着的。这里把 stderr/超时原文带出来，面板据此显示真实原因。
+ *
+ * @param refresh - true 时先失效缓存再查（安装/卸载发行版后）
+ * @returns 发行版列表与失败原因
+ */
+export async function probeWslDistros(refresh = false): Promise<WslDistroProbe> {
+  if (refresh) cachedDistros = undefined;
+  if (cachedDistros !== undefined) return { distros: cachedDistros, error: undefined };
+
   if (!existsSync(WSL_EXE_PATH)) {
     cachedDistros = [];
-    return cachedDistros;
+    return { distros: [], error: `未找到 ${WSL_EXE_PATH}` };
   }
 
   try {
     const output = await runWslExe(['--list', '--verbose']);
     cachedDistros = parseDistroList(output);
-    return cachedDistros;
-  } catch {
-    // wsl.exe 报错（WSL 未启用、服务未启动等）视为无发行版
-    cachedDistros = [];
-    return cachedDistros;
+    return { distros: cachedDistros, error: undefined };
+  } catch (error) {
+    // 失败不写缓存：下一次探测重新尝试，避免一次抖动把面板永久钉在「未安装」
+    return { distros: [], error: describeWslError(error) };
   }
+}
+
+/**
+ * 把 wsl.exe 的失败归一成一句可展示的原因。
+ *
+ * @param error - execFile 抛出的错误
+ * @returns 单行原因（含 stderr 摘要）
+ */
+function describeWslError(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  // execFile 超时：killed=true 且 signal 有值
+  const execError = error as Error & { killed?: boolean; code?: string; signal?: string };
+  if (execError.killed === true) return `wsl.exe 查询超时（${WSL_EXE_TIMEOUT_MS / 1000}s）`;
+  const stderr = (execError as Error & { stderr?: Buffer | string }).stderr;
+  const detail = stderr === undefined ? '' : String(Buffer.isBuffer(stderr) ? decodeWslOutput(stderr) : stderr).trim();
+  return detail !== '' ? `${error.message}：${detail.slice(0, 300)}` : error.message;
 }
 
 /** 刷新 WSL 发行版缓存（安装/卸载发行版后调用） */

@@ -275,13 +275,34 @@ export async function postAdvanced(
  * 拉 WSL 发行版列表。
  *
  * @param refresh - true 时让宿主重新执行 wsl --list --verbose
- * @returns 发行版摘要列表
+ * @returns 发行版摘要列表（查询失败时为空数组，需要原因用 {@link probeWslDistros}）
  */
 export async function fetchWslDistros(refresh = false): Promise<WslDistroSummary[]> {
-  const result = await request<{ distros: WslDistroSummary[] }>(
+  return (await probeWslDistros(refresh)).distros;
+}
+
+/** WSL 探测结果：error 非空表示查询失败（区别于「确实没装发行版」） */
+export interface WslDistroProbe {
+  /** 已安装的发行版 */
+  distros: WslDistroSummary[];
+  /** 查询失败原因；undefined = 查询成功 */
+  error?: string;
+}
+
+/**
+ * 探测 WSL 发行版，保留失败原因。
+ *
+ * wsl.exe 超时、服务未启动、输出编码不符都会落成「空列表」；不带原因就分不清
+ * 「没装 WSL」和「查询失败」，面板只能误导用户去 wsl --install。
+ *
+ * @param refresh - true 时让宿主失效缓存再查
+ * @returns 发行版列表与失败原因
+ */
+export async function probeWslDistros(refresh = false): Promise<WslDistroProbe> {
+  const result = await request<{ distros: WslDistroSummary[]; error?: string }>(
     `/wsl-distros${refresh ? '?refresh=1' : ''}`,
   );
-  return result.distros;
+  return { distros: result.distros, ...(result.error !== undefined ? { error: result.error } : {}) };
 }
 
 /** dsh 版本探测结果（GET /dsh-versions 出参；类型从宿主侧 dsh-version-fetch.ts 共享） */
