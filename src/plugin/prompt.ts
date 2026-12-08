@@ -4,7 +4,10 @@
  *              让模型知道自己正维持着哪些远端 dsh、该怎么查与怎么断。
  *              没有活跃会话时返回空串——空段不污染提示词。
  *
- * order 取 100（靠后追加）：这段是运行时状态，不该盖过 dsh 自身的核心指令。
+ * order 取 TOOLS_SDK 段之后（靠后追加）：这段是运行时状态，不该盖过 dsh 自身的
+ * 核心指令，也不该插在工具说明中间——放在全部工具段之后、交付物引用之前。
+ * 0.2.3-alpha.4 的顺序表里 TOOLS_SDK 是 5000、DELIVERABLE_FILE_REFERENCES 是 9000，
+ * 用 getSectionOrder 取值而不是写死，宿主调整顺序表时本段自动跟随。
  */
 
 import type { Context } from '@deepseek-ai/cordis';
@@ -15,8 +18,8 @@ import type { SessionSupervisor } from './supervisor.js';
 /** 提示词段名（重名注册会抛错，全 dsh 唯一） */
 const SECTION_NAME = 'dsh-remote-explorer';
 
-/** 段顺序：靠后追加，不干扰核心指令 */
-const SECTION_ORDER = 100;
+/** 段顺序：跟在 TOOLS_SDK 段之后的偏移量（见文件头） */
+const SECTION_ORDER_AFTER_TOOLS_SDK = 100;
 
 /**
  * 注册系统提示词段。
@@ -28,7 +31,7 @@ const SECTION_ORDER = 100;
 export function registerPromptSection(ctx: Context, supervisor: SessionSupervisor): () => void {
   return ctx.systemPrompt.section({
     name: SECTION_NAME,
-    order: SECTION_ORDER,
+    order: ctx.systemPrompt.getSectionOrder('TOOLS_SDK') + SECTION_ORDER_AFTER_TOOLS_SDK,
     text: () => {
       // 只列活跃的（连接中与已连接）；断开/失败的历史记录不进提示词
       const active = supervisor.list().filter(snapshot =>
