@@ -51,7 +51,7 @@ export interface SessionListProps {
  */
 function stateTagOf(session: PanelSession): SessionDisplayTag {
   const tag = session.connecting ? 'connecting' : session.state.tag;
-  return (tag in STATE_DOT_SEMANTICS ? tag : 'idle') as SessionDisplayTag;
+  return (Object.hasOwn(STATE_DOT_SEMANTICS, tag) ? tag : 'idle') as SessionDisplayTag;
 }
 
 /**
@@ -80,7 +80,8 @@ function SessionRow(props: SessionListProps & { session: PanelSession }): ReactN
         type="button"
         className={css.row}
         aria-pressed={selected}
-        aria-label={`${session.hostAlias}，${stateLabel}`}
+        // 不要用 aria-label：它会替换按钮的可见内容，读屏就听不到路径与端口。
+        // 可见文本（主机名 + 路径/端口 + 状态胶囊）本身就是完整名称
         onClick={() => { onSelect(sessionId); }}
       >
         <StateDot state={dot as StateDotState} />

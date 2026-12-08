@@ -25,7 +25,7 @@ import type { RemoteExplorerLocaleKey } from '../locales.js';
 import { Button } from '../ui/button.js';
 import { Input } from '../ui/input.js';
 import { IconClose } from '../ui/icons.js';
-import { DialogShell, dialogLoadState, DialogHint, DialogSaveError, DialogRow, DialogAddRow } from './dialog-shell.js';
+import { DialogShell, dialogLoadState, DialogHint, DialogSaveError, DialogRow, DialogAddRow, rowActionClass } from './dialog-shell.js';
 
 /** 变量名合法形态（与宿主侧 advanced-store 的校验一致，两端正则必须同步改） */
 const KEY_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -189,7 +189,7 @@ export function EnvDialog(props: EnvDialogProps): ReactNode {
                 <Input mono aria-label={t('envValue')} value={row.value} placeholder={t('envValue')}
                   spellCheck={false} style={{ flex: 1 }}
                   onChange={event => updateRow(index, { value: event.target.value })} />
-                <Button variant="ghost" size="sm" icon={<IconClose />} aria-label={t('envRemoveRow')} title={t('envRemoveRow')}
+                <Button variant="ghost" size="sm" icon={<IconClose />} className={rowActionClass} aria-label={t('envRemoveRow')} title={t('envRemoveRow')}
                   onClick={() => removeRow(index)} />
               </DialogRow>
             ))}

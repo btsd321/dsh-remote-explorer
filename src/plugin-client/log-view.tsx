@@ -82,6 +82,24 @@ export function LogView(props: LogViewProps): ReactNode {
     box.scrollTop = box.scrollHeight;
   }, [log]);
 
+  // 三分支拆开写，不用嵌套三元（仓库规则）；三种态语义不同：未选中 / 选中但还没日志 / 有日志
+  let body: ReactNode;
+  if (selectedId === null) {
+    body = <span className={css.empty}>{t('logEmpty')}</span>;
+  } else if (log.length === 0) {
+    body = <span className={css.empty}>{t('logPending')}</span>;
+  } else {
+    body = log.map(entry => (
+      <div key={entry.seq} className={css.line} data-kind={entry.kind}>
+        <span className={css.time}>{formatClock(entry.ts)}</span>
+        {' '}
+        <span className={css.kind}>[{t(KIND_LABEL_KEYS[entry.kind])}]</span>
+        {' '}
+        {entry.text}
+      </div>
+    ));
+  }
+
   return (
     <div
       ref={boxRef}
@@ -92,19 +110,7 @@ export function LogView(props: LogViewProps): ReactNode {
       aria-label={t('log')}
       tabIndex={0}
     >
-      {selectedId === null
-        ? <span className={css.empty}>{t('logEmpty')}</span>
-        : log.length === 0
-          ? <span className={css.empty}>{t('logPending')}</span>
-          : log.map(entry => (
-            <div key={entry.seq} className={css.line} data-kind={entry.kind}>
-              <span className={css.time}>{formatClock(entry.ts)}</span>
-              {' '}
-              <span className={css.kind}>[{t(KIND_LABEL_KEYS[entry.kind])}]</span>
-              {' '}
-              {entry.text}
-            </div>
-          ))}
+      {body}
     </div>
   );
 }
