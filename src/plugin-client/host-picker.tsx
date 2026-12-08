@@ -6,34 +6,39 @@
  *              ssh config 全部主机**，仅在用户主动输入时做子串过滤；已连接
  *              主机带状态标记。自由输入（user@host[:port] 直连语法）保留。
  *
- * 交互约束：
- * - 聚焦 = 全选现有文本（残留值一键输入整体覆盖）+ 打开完整列表
- * - 点击浮层外部 / Esc 关闭；选择项填入并关闭
- * - 输入过滤按「别名 + user@host:port」小写子串匹配，与已有 cwd 记忆联动
- *   （onChange 直通外层 onHostChange）
- *
- * 样式纪律：中性色 inherit/rgba 半透明灰，卡片背景用仓库浮层先例
- * var(--dsw-alias-bg-base, #1e1e22)（dropdown-menu.tsx / host-env-dialog.tsx
- * 同款），不猜其他设计令牌名；已连接标记用语义绿。
+ *              键盘/浮层状态机在 use-combobox.ts（与 VersionPicker 共用）。
  */
 
 import * as React from 'react';
 import type { ReactNode } from 'react';
 import type { SshHostSummary } from '../hosts/ssh-config-parser.js';
 import type { RemoteExplorerLocaleKey } from './locales.js';
-import { inputStyle } from './styles.js';
+import { StateDot } from './ui/state-dot.js';
+import { useCombobox, DROPDOWN_MAX_HEIGHT } from './use-combobox.js';
+import css from './styles/picker.module.css';
 
-/** 浮层最大高度（超出滚动；主机数多时不下撑表单） */
-const DROPDOWN_MAX_HEIGHT = 240;
+/** 带匹配文本的主机条目 */
+interface HostItem {
+  /** 别名 */
+  key: string;
+  /** 过滤文本 */
+  match: string;
+  /** 主机摘要 */
+  host: SshHostSummary;
+}
 
 /** combobox props */
 export interface HostPickerProps {
+  /** 输入框 id（与外部 label 关联） */
+  id: string;
+  /** 描述元素 id（helper / 错误） */
+  describedBy: string;
   /** 当前输入值（受控；可能是别名或 user@host 直连语法） */
   value: string;
   /** 值变化（浮层选择或自由输入都走这里） */
   onChange: (value: string) => void;
   /** ssh config 主机摘要列表（「↻ 刷新」后的最新数据） */
-  hosts: SshHostSummary[];
+  hosts: readonly SshHostSummary[];
   /**
    * 有活跃会话（含连接中与外部视图）的主机别名集合。
    * 仅作浮层项的「已连接」标记展示——按钮形态切换由外层基于同一集合判定
@@ -44,10 +49,10 @@ export interface HostPickerProps {
 }
 
 /**
- * 取单条主机选项的过滤匹配文本。
+ * 取主机的过滤匹配文本。
  *
  * @param host - 主机摘要
- * @returns 「别名 + user@host:port」拼接并小写化（子串过滤用）
+ * @returns 「别名 + user@host:port」拼接并小写化
  */
 function matchText(host: SshHostSummary): string {
   const target = `${host.user === '' ? '' : `${host.user}@`}${host.hostName}:${host.port}`;
@@ -57,90 +62,67 @@ function matchText(host: SshHostSummary): string {
 /**
  * 主机选择 combobox。
  *
- * 点开浮层始终显示全部主机（用户选择主机时不被输入框残留值过滤——这是
- * 弃用 datalist 的原因）；用户主动输入时按子串过滤辅助定位。
- *
  * @param props - 受控值、变更回调、主机列表、已连接集合、locale 面
  * @returns 输入框 + 条件渲染的浮层
  */
 export function HostPicker(props: HostPickerProps): ReactNode {
-  const { value, onChange, hosts, connectedHosts, t } = props;
-  const [open, setOpen] = React.useState(false);
-  const rootRef = React.useRef<HTMLDivElement | null>(null);
-
-  // 点击浮层外部关闭：mousedown 判 rootRef 包含性（浮层是 root 的子元素，
-  // 点选项不会先被外部判定关闭）。成对清理监听器
-  React.useEffect(() => {
-    if (!open) return undefined;
-    const onDocMouseDown = (event: MouseEvent): void => {
-      if (rootRef.current !== null && !rootRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onDocMouseDown);
-    return () => { document.removeEventListener('mousedown', onDocMouseDown); };
-  }, [open]);
-
-  // 输入过滤：只在用户主动输入后（值非空）收窄；清空即回到全部——
-  // 打开浮层那一刻的完整列表不被点开前的残留值影响
-  const filter = value.trim().toLowerCase();
-  const visible = filter === ''
-    ? hosts
-    : hosts.filter(host => matchText(host).includes(filter));
+  const { id, describedBy, value, onChange, hosts, connectedHosts, t } = props;
+  const items: HostItem[] = hosts.map(host => ({ key: host.alias, match: matchText(host), host }));
+  const combo = useCombobox<HostItem>({ id, value, items, onPick: item => { onChange(item.key); } });
+  const { open, visible, highlighted, listId, activeDescendant } = combo;
 
   return (
-    <div ref={rootRef} style={{ position: 'relative', flex: 1 }}>
+    <div ref={combo.rootRef} className={css.root}>
       <input
+        id={id}
+        type="text"
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-activedescendant={activeDescendant}
+        aria-describedby={describedBy === '' ? undefined : describedBy}
+        aria-autocomplete="list"
+        className={`${css.input} ${css.mono}`}
         value={value}
         placeholder={t('hostPlaceholder')}
-        // boxSizing 必须：width:100% 在默认 content-box 下会把 padding 与边框
-        // 溢出到容器外（合计 18px），与右侧「↻」刷新按钮重叠
-        style={{ ...inputStyle, width: '100%', boxSizing: 'border-box' }}
+        autoComplete="off"
+        spellCheck={false}
         onChange={event => onChange(event.target.value)}
-        // 聚焦全选 + 打开完整列表：残留值可一键输入整体覆盖
-        onFocus={event => { event.target.select(); setOpen(true); }}
-        onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}
+        onFocus={combo.onFocus}
+        onClick={combo.onClick}
+        onKeyDown={combo.onKeyDown}
       />
       {open
         ? (
-          <div role="listbox" style={{
-            position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 1000,
-            marginTop: 2, maxHeight: DROPDOWN_MAX_HEIGHT, overflowY: 'auto',
-            background: 'var(--dsw-alias-bg-base, #1e1e22)', color: 'inherit',
-            border: '1px solid rgba(127,127,127,0.4)', borderRadius: 6,
-            boxShadow: '0 4px 12px rgba(0,0,0,0.3)', fontSize: 13,
-          }}>
+          <ul id={listId} role="listbox" className={css.listbox} style={{ maxHeight: DROPDOWN_MAX_HEIGHT }}>
             {visible.length === 0
-              ? <div style={{ padding: '6px 10px', opacity: 0.6 }}>{t('hostPickerNoMatch')}</div>
-              : visible.map(host => {
+              ? <li role="presentation" className={css.noMatch}>{t('hostPickerNoMatch')}</li>
+              : visible.map((item, index) => {
+                const { host } = item;
                 const connected = connectedHosts.has(host.alias);
                 const target = `${host.user === '' ? '' : `${host.user}@`}${host.hostName}:${host.port}`;
+                const optionId = `${listId}-${index}`;
                 return (
-                  <div
+                  <li
                     key={host.alias}
+                    id={optionId}
                     role="option"
                     aria-selected={host.alias === value}
-                    onClick={() => { onChange(host.alias); setOpen(false); }}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 8,
-                      padding: '5px 10px', cursor: 'pointer',
-                      background: host.alias === value ? 'rgba(127,127,127,0.15)' : 'transparent',
-                    }}
+                    data-highlighted={index === highlighted || undefined}
+                    className={css.option}
+                    // 选项里不能有交互子元素（listbox/option 子节点对 AT 是 presentational）
+                    onClick={() => { onChange(host.alias); combo.setOpen(false); }}
+                    onMouseEnter={() => { combo.setHighlighted(index); }}
                   >
-                    <span style={{ fontWeight: 600 }}>{host.alias}</span>
-                    <span style={{ fontSize: 12, opacity: 0.6 }}>{target}</span>
-                    <span style={{ flex: 1 }} />
+                    <span className={css.alias}>{host.alias}</span>
+                    <span className={css.target}>{target}</span>
                     {connected
-                      ? (
-                        <span style={{ fontSize: 11, color: '#34d399' }}>
-                          ● {t('stateConnected')}
-                        </span>
-                      )
+                      ? <span className={css.connected}><StateDot state="done" size={8} />{t('stateConnected')}</span>
                       : null}
-                  </div>
+                  </li>
                 );
               })}
-          </div>
+          </ul>
         )
         : null}
     </div>
