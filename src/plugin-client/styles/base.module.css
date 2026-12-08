@@ -1,0 +1,32 @@
+/* scope 根：撑满中央面板（page 的 height:100% 需要一个有高度的父级） */
+.scope {
+  height: 100%;
+  min-height: 0;
+}
+
+/**
+ * @file 全局基础样式
+ * @description 面板范围内的元素级规则：焦点环、原生 select 在深色下的显式配色。
+ *              只放「跨组件的元素默认值」，组件自己的样式在各自的 module.css。
+ *              类名哈希在这里没有意义（选择器是元素/伪类），所以用 :where 把
+ *              优先级压到零，任何组件类都能覆盖它。
+ */
+
+/* 焦点环：面板内所有可交互元素统一，用宿主令牌 */
+:where(.scope) :focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+/* 原生 select 在 Windows 深色模式下会渲染成白底黑字，必须显式配色 */
+:where(.scope) select {
+  background-color: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+}
+
+/* 触屏：去掉双击缩放延迟 */
+:where(.scope) button,
+:where(.scope) [role='button'] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}

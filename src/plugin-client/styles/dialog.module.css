@@ -1,0 +1,142 @@
+/* 弹窗壳：遮罩用宿主 bg-mask，卡片用 bg-base + border-l2 + 阴影；
+   标题 15px/600；footer 右对齐。 */
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  box-sizing: border-box;
+  background: var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.45));
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(560px, 100%);
+  max-height: 80vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 20px;
+  box-sizing: border-box;
+  background: var(--dsw-alias-bg-base, var(--dsw-alias-bg-layer-1));
+  color: var(--dsw-alias-label-primary);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-lg, 12px);
+  box-shadow: var(--dsw-elevation-prominent, 0 8px 24px rgba(0, 0, 0, 0.24));
+  font-size: var(--dsh-content-font-size, 14px);
+}
+
+.dialog:focus {
+  outline: none;
+}
+
+.title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: 1.5;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* 标题行：标题吃掉剩余宽度，关闭按钮靠右 */
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.header .title {
+  flex: 1;
+}
+
+/* 加载 / 错误态 */
+.loadState {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.errorState {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.loadError {
+  margin: 0;
+  flex: 1;
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.saveError {
+  margin: 0;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  color: var(--dsw-alias-state-error-primary);
+}
+
+/* 行编辑器（env / 跳板机的多行输入）：一行 = 若干输入 + 删除按钮 */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.row > :last-child {
+  flex: none;
+}
+
+.addRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.skipHint {
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+
+/* 跳板机链的只读列表 */
+.chainList {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* 一级跳板机的两行输入 */
+.hopBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+

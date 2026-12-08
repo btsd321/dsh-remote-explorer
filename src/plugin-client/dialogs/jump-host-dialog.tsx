@@ -22,11 +22,11 @@ import { fetchAdvanced, messageOf, postAdvanced } from '../api.js';
 import type { StoredJumpEntry } from '../../plugin/advanced-store.js';
 import type { JumpEntry, SshHostSummary } from '../../hosts/ssh-config-parser.js';
 import type { RemoteExplorerLocaleKey } from '../locales.js';
-import { inputStyle, buttonStyle } from '../styles.js';
-import { DialogShell, dialogLoadState, rowButtonStyle } from './dialog-shell.js';
-
-/** 等宽字体（跳板机条目是技术字符串） */
-const MONO_FONT_FAMILY = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+import { Button } from '../ui/button.js';
+import { Input } from '../ui/input.js';
+import { IconClose } from '../ui/icons.js';
+import css from '../styles/dialog.module.css';
+import { DialogShell, dialogLoadState, DialogHint, DialogSaveError, DialogRow, DialogAddRow } from './dialog-shell.js';
 
 /** 直连语法粗判（与宿主 parseAdHocHost 同族形态：user@host[:port]） */
 const AD_HOC_HOST_RE = /^([^@\s]+)@([^@\s]+?)(?::(\d+))?$/;
@@ -56,6 +56,8 @@ export interface JumpHostDialogProps {
   onSaved: (entries: JumpEntry[]) => void;
   /** 命名空间绑定的翻译函数 */
   t: (key: RemoteExplorerLocaleKey) => string;
+  /** 触发元素：关闭后焦点回到它 */
+  triggerRef: React.RefObject<HTMLElement | null>;
 }
 
 /**
@@ -65,7 +67,7 @@ export interface JumpHostDialogProps {
  * @returns 弹窗浮层
  */
 export function JumpHostDialog(props: JumpHostDialogProps): ReactNode {
-  const { hostValue, hosts, onClose, onSaved, t } = props;
+  const { hostValue, hosts, onClose, onSaved, t, triggerRef } = props;
 
   // 分流判据：输入值命中主机列表的别名 = config 主机；匹配直连语法 = 直连
   const trimmed = hostValue.trim();
@@ -171,32 +173,24 @@ export function JumpHostDialog(props: JumpHostDialogProps): ReactNode {
     const chain = configHost?.jumpChain;
     return (
       <DialogShell
-        title={`${t('jumpDialogTitle')}：${configHost?.alias ?? ''}`} onClose={onClose}
-        footer={(
-          <button type="button" style={buttonStyle} onClick={onClose}>
-            {t('dlgClose')}
-          </button>
-        )}
+        title={`${t('jumpDialogTitle')}：${configHost?.alias ?? ''}`} onClose={onClose} closeLabel={t('dlgClose')} triggerRef={triggerRef}
+        footer={<Button variant="outline" onClick={onClose}>{t('dlgClose')}</Button>}
       >
-        <div style={{ fontSize: 12, opacity: 0.7, lineHeight: 1.5 }}>{t('jumpConfigHint')}</div>
+        <DialogHint>{t('jumpConfigHint')}</DialogHint>
         {configHost?.hasProxyJump !== true
-          ? <div style={{ opacity: 0.7 }}>{t('jumpNoChain')}</div>
+          ? <DialogHint>{t('jumpNoChain')}</DialogHint>
           : chain !== undefined && chain.length > 0
             ? (
-              <ol style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <ol className={css.chainList}>
                 {chain.map((hop, index) => (
-                  <li key={index} style={{ fontFamily: MONO_FONT_FAMILY, fontSize: 12 }}>
+                  <li key={index} className={css.mono}>
                     {hop.username !== '' ? `${hop.username}@` : ''}{hop.host}:{hop.port}
                   </li>
                 ))}
               </ol>
             )
-            : (
-              // 有 ProxyJump 但链解析失败（坏引用）：显示原文供排查
-              <div style={{ fontFamily: MONO_FONT_FAMILY, fontSize: 12, opacity: 0.8 }}>
-                {configHost?.proxyJump}
-              </div>
-            )}
+            // 有 ProxyJump 但链解析失败（坏引用）：显示原文供排查
+            : <DialogHint><span className={css.mono}>{configHost?.proxyJump}</span></DialogHint>}
       </DialogShell>
     );
   }
@@ -205,14 +199,10 @@ export function JumpHostDialog(props: JumpHostDialogProps): ReactNode {
   if (mode === 'unknown') {
     return (
       <DialogShell
-        title={t('jumpDialogTitle')} onClose={onClose}
-        footer={(
-          <button type="button" style={buttonStyle} onClick={onClose}>
-            {t('dlgClose')}
-          </button>
-        )}
+        title={t('jumpDialogTitle')} onClose={onClose} closeLabel={t('dlgClose')} triggerRef={triggerRef}
+        footer={<Button variant="outline" onClick={onClose}>{t('dlgClose')}</Button>}
       >
-        <div style={{ opacity: 0.7 }}>{t('jumpUnknownHost')}</div>
+        <DialogHint>{t('jumpUnknownHost')}</DialogHint>
       </DialogShell>
     );
   }
@@ -220,69 +210,46 @@ export function JumpHostDialog(props: JumpHostDialogProps): ReactNode {
   // ─── 直连主机：可编辑行列表 ───
   return (
     <DialogShell
-      title={`${t('jumpDialogTitle')}：${trimmed}`} onClose={onClose}
+      title={`${t('jumpDialogTitle')}：${trimmed}`} onClose={onClose} closeLabel={t('dlgClose')} triggerRef={triggerRef}
       footer={(
         <>
-          <button type="button" style={buttonStyle} disabled={busy} onClick={onClose}>
-            {t('dlgCancel')}
-          </button>
-          <button type="button" style={{ ...buttonStyle, fontWeight: 600 }}
-            disabled={busy || loadPhase !== 'ready'}
-            onClick={() => { void onSave(); }}>
+          <Button variant="outline" disabled={busy} onClick={onClose}>{t('dlgCancel')}</Button>
+          <Button variant="primary" disabled={busy || loadPhase !== 'ready'} onClick={() => { void onSave(); }}>
             {busy ? t('dlgSaving') : t('dlgSave')}
-          </button>
+          </Button>
         </>
       )}
     >
-      <div style={{ fontSize: 12, opacity: 0.7, lineHeight: 1.5 }}>{t('jumpDirectHint')}</div>
+      <DialogHint>{t('jumpDirectHint')}</DialogHint>
       {dialogLoadState(loadPhase, loadError, () => { setReloadTick(value => value + 1); }, t)}
       {loadPhase === 'ready'
         ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <>
             {rows.map((row, index) => (
-              <div key={index} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <input
-                    value={row.target}
-                    placeholder={t('jumpTarget')}
-                    spellCheck={false}
-                    style={{ ...inputStyle, flex: 1, fontFamily: MONO_FONT_FAMILY }}
-                    onChange={event => updateRow(index, { target: event.target.value })}
-                  />
-                  <button type="button" style={rowButtonStyle} title={t('jumpRemoveRow')}
-                    onClick={() => removeRow(index)}>✕</button>
-                </div>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <input
-                    value={row.identityFile}
-                    placeholder={t('jumpIdentity')}
-                    spellCheck={false}
-                    style={{ ...inputStyle, flex: 1, fontSize: 12 }}
-                    onChange={event => updateRow(index, { identityFile: event.target.value })}
-                  />
-                  <input
-                    type="password"
-                    value={row.password}
-                    placeholder={t('jumpPassword')}
-                    autoComplete="off"
-                    style={{ ...inputStyle, flex: '0 0 32%', fontSize: 12 }}
-                    onChange={event => updateRow(index, { password: event.target.value })}
-                  />
-                </div>
+              <div key={index} className={css.hopBlock}>
+                <DialogRow>
+                  <Input mono aria-label={t('jumpTarget')} value={row.target} placeholder={t('jumpTarget')}
+                    spellCheck={false} style={{ flex: 1 }}
+                    onChange={event => updateRow(index, { target: event.target.value })} />
+                  <Button variant="ghost" size="sm" icon={<IconClose />} aria-label={t('jumpRemoveRow')} title={t('jumpRemoveRow')}
+                    onClick={() => removeRow(index)} />
+                </DialogRow>
+                <DialogRow>
+                  <Input mono aria-label={t('jumpIdentity')} value={row.identityFile} placeholder={t('jumpIdentity')}
+                    spellCheck={false} style={{ flex: 1 }}
+                    onChange={event => updateRow(index, { identityFile: event.target.value })} />
+                  <Input mono aria-label={t('jumpPassword')} type="password" value={row.password}
+                    placeholder={t('jumpPassword')} autoComplete="off" style={{ flex: '0 0 32%' }}
+                    onChange={event => updateRow(index, { password: event.target.value })} />
+                </DialogRow>
               </div>
             ))}
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <button type="button" style={rowButtonStyle} onClick={addRow}>
-                + {t('jumpAddRow')}
-              </button>
-            </div>
-            <div style={{ fontSize: 11, opacity: 0.6 }}>{t('jumpPasswordHint')}</div>
-          </div>
+            <DialogAddRow onClick={addRow} label={t('jumpAddRow')} hint={t('jumpPasswordHint')} />
+          </>
         )
         : null}
-      {saveError !== ''
-        ? <div style={{ color: '#ef4444', fontSize: 12 }}>{t('dlgSaveError')}{saveError}</div>
-        : null}
+      {saveError !== '' ? <DialogSaveError>{t('dlgSaveError')}{saveError}</DialogSaveError> : null}
     </DialogShell>
   );
 }
+

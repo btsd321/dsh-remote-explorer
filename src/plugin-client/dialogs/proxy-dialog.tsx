@@ -18,8 +18,9 @@ import * as React from 'react';
 import type { ReactNode } from 'react';
 import { fetchAdvanced, messageOf, postAdvanced } from '../api.js';
 import type { RemoteExplorerLocaleKey } from '../locales.js';
-import { inputStyle, buttonStyle } from '../styles.js';
-import { DialogShell, dialogLoadState } from './dialog-shell.js';
+import { Button } from '../ui/button.js';
+import { Input } from '../ui/input.js';
+import { DialogShell, dialogLoadState, DialogHint, DialogSaveError } from './dialog-shell.js';
 
 /** 弹窗 props */
 export interface ProxyDialogProps {
@@ -27,6 +28,8 @@ export interface ProxyDialogProps {
   onClose: () => void;
   /** 命名空间绑定的翻译函数 */
   t: (key: RemoteExplorerLocaleKey) => string;
+  /** 触发元素：关闭后焦点回到它 */
+  triggerRef: React.RefObject<HTMLElement | null>;
 }
 
 /**
@@ -36,7 +39,7 @@ export interface ProxyDialogProps {
  * @returns 弹窗浮层
  */
 export function ProxyDialog(props: ProxyDialogProps): ReactNode {
-  const { onClose, t } = props;
+  const { onClose, t, triggerRef } = props;
   const [proxy, setProxy] = React.useState('');
   /** 加载阶段：loading 拉取中；ready 可编辑；error 拉取失败（可重试） */
   const [loadPhase, setLoadPhase] = React.useState<'loading' | 'ready' | 'error'>('loading');
@@ -87,37 +90,26 @@ export function ProxyDialog(props: ProxyDialogProps): ReactNode {
 
   return (
     <DialogShell
-      title={t('proxyDialogTitle')} onClose={onClose}
+      title={t('proxyDialogTitle')} onClose={onClose} closeLabel={t('dlgClose')} triggerRef={triggerRef}
       footer={(
         <>
-          <button type="button" style={buttonStyle} disabled={busy} onClick={onClose}>
-            {t('dlgCancel')}
-          </button>
-          <button type="button" style={{ ...buttonStyle, fontWeight: 600 }}
-            disabled={busy || loadPhase !== 'ready'}
-            onClick={() => { void onSave(); }}>
+          <Button variant="outline" disabled={busy} onClick={onClose}>{t('dlgCancel')}</Button>
+          <Button variant="primary" disabled={busy || loadPhase !== 'ready'} onClick={() => { void onSave(); }}>
             {busy ? t('dlgSaving') : t('dlgSave')}
-          </button>
+          </Button>
         </>
       )}
     >
-      <div style={{ fontSize: 12, opacity: 0.7, lineHeight: 1.5 }}>{t('proxyDialogHint')}</div>
+      <DialogHint>{t('proxyDialogHint')}</DialogHint>
       {dialogLoadState(loadPhase, loadError, () => { setReloadTick(value => value + 1); }, t)}
       {loadPhase === 'ready'
         ? (
-          <input
-            value={proxy}
-            placeholder={t('proxyPlaceholder')}
-            spellCheck={false}
-            style={inputStyle}
-            onChange={event => setProxy(event.target.value)}
-          />
+          <Input mono aria-label={t('proxyDialogTitle')} value={proxy} placeholder={t('proxyPlaceholder')}
+            spellCheck={false} onChange={event => setProxy(event.target.value)} />
         )
         : null}
-      <div style={{ fontSize: 12, opacity: 0.7, lineHeight: 1.5 }}>{t('proxyDialogApplyHint')}</div>
-      {saveError !== ''
-        ? <div style={{ color: '#ef4444', fontSize: 12 }}>{t('dlgSaveError')}{saveError}</div>
-        : null}
+      <DialogHint>{t('proxyDialogApplyHint')}</DialogHint>
+      {saveError !== '' ? <DialogSaveError>{t('dlgSaveError')}{saveError}</DialogSaveError> : null}
     </DialogShell>
   );
 }
