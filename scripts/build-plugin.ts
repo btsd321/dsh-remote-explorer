@@ -74,8 +74,6 @@ export interface BuildPluginOptions {
   offline?: boolean;
   /** 分发专用隔离输出目录，仅允许仓库 dist 下，避免与普通构建互相覆盖 */
   outputDirectory?: string;
-  /** 渲染样式管线探针（仅 dev-plugin.ts 沙箱传 true；B4 删菜单页时一并删） */
-  devProbe?: boolean;
 }
 
 /**
@@ -209,7 +207,7 @@ export async function buildPlugin(options: BuildPluginOptions = {}): Promise<voi
     jsxFragment: 'React.Fragment',
     // CSS Modules：源码 import x.module.css → 类名表 + 样式文本（见 scripts/css-modules.ts）
     plugins: [cssModulesPlugin(stylesheets)],
-    define: { ...define, __DRE_DEV_PROBE__: String(options.devProbe === true) },
+    define,
     minify,
     banner: { js: clientBanner },
   });

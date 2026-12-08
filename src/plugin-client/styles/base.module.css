@@ -1,3 +1,9 @@
+/* scope 根：撑满中央面板（page 的 height:100% 需要一个有高度的父级） */
+.scope {
+  height: 100%;
+  min-height: 0;
+}
+
 /**
  * @file 全局基础样式
  * @description 面板范围内的元素级规则：焦点环、原生 select 在深色下的显式配色。
