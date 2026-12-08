@@ -365,7 +365,7 @@ get currentTransport(): RemoteTransport | undefined {
 6. **不落明文凭据**：私钥只以文件路径引用，日志和错误消息不打印密钥、口令、PSK 内容。SSH 密码（交互输入或 `--password` 传入）只存进程内存：交互提示用 node:readline 加只吞字节的 output 实现不回显（零新依赖），`--password` 是用户显式选择、CLI 打警告但不写日志；JS 字符串不可清零，只能丢弃引用靠 GC（已知限制，注释里如实写明，不假装安全）。
 7. **落盘配置放 `~/.dsh/` 下**，读取时容错（文件缺失或损坏回落默认值），写入失败不影响运行时。
 8. **新增面板能力同步三处**：`src/plugin/routes.ts` 的 RouteDef、`src/plugin-client/api.ts` 的客户端函数、面板组件；快照形状经 `import type` 从 `supervisor.ts` 共享，编译期强制同步。远端执行的脚本片段（如 plugin-store 的扫描脚本）里所有动态值必须过 `quote()`。
-9. **浏览器半（plugin-client/）用 React + CSS Modules**：样式写 `*.module.css`（类名经 `scripts/css-modules.ts` 在构建期哈希为 `dre-<local>_<hash>`，文本经注册壳 `meta.stylesheets` 交宿主安装），**不要内联 `style={{}}`**（无法表达 `:hover` / `:focus-visible` / `prefers-reduced-motion`），纯布局值（`flex: 1`）除外；颜色/字号/圆角一律用宿主 `--dsw-*` 令牌，不写字面色值。第一方 `@deepseek-ai/dsh-client-ui-primitives` **禁止 require**（dsh 实践），需要时照抄源码到 `plugin-client/ui/` 改名。
+9. **浏览器半（plugin-client/）用 React + CSS Modules**：样式写 `*.module.css`（类名经 `scripts/css-modules.ts` 在构建期哈希为 `dre-<local>_<hash>`，CSS 文本经 define 注入 `__DRE_CSS__`，由 `ui/style-host.tsx` 以 React 元素渲染成 `<style>` —— **不要用宿主的 `meta.stylesheets`**，那是 0.2.3-alpha.1 才有的机制，0.2.2-rc.x 宿主会静默丢弃，表现为「只有文本和线条」），**不要内联 `style={{}}`**（无法表达 `:hover` / `:focus-visible` / `prefers-reduced-motion`），纯布局值（`flex: 1`）除外；颜色/字号/圆角一律用宿主 `--dsw-*` 令牌，不写字面色值。第一方 `@deepseek-ai/dsh-client-ui-primitives` **禁止 require**（dsh 实践），需要时照抄源码到 `plugin-client/ui/` 改名。
 10. **改动传输或引导逻辑后跑一次真实验证**：插件形态 `pnpm exec tsx scripts/dev-plugin.ts --smoke`，CLI 形态真实 `doctor`/`connect`（行为脚本 `tests/stop-remote-on-close.ts`、`tests/sftp-roundtrip.ts`）。类型检查通过不等于连得上。
 11. **日志统一使用 `src/util/logger.ts` 的 `createLogger`**。不直接调用 `console.*`。
     每个模块在文件顶部创建日志器：`const log = createLogger('模块名');`，模块名用
