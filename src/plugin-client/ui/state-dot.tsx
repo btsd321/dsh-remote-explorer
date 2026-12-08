@@ -54,7 +54,7 @@ function OngoingLoader(props: OngoingLoaderProps): ReactNode {
 export interface StateDotProps {
   /** 状态 */
   state: StateDotState;
-  /** 外径（px）；ongoing 缺省 14，实心缺省 10 */
+  /** 外径（px）；ongoing 缺省 16（列表行里 14 太淡），实心缺省 10 */
   size?: number | undefined;
   /** 额外类名 */
   className?: string | undefined;
@@ -68,7 +68,7 @@ export interface StateDotProps {
  */
 export function StateDot(props: StateDotProps): ReactNode {
   const { state, size, className } = props;
-  const edge = size ?? (state === 'ongoing' ? 14 : 10);
+  const edge = size ?? (state === 'ongoing' ? 16 : 10);
   if (state === 'ongoing') return <OngoingLoader edge={edge} className={className} />;
   return (
     <span

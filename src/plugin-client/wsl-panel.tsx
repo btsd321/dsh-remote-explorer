@@ -23,7 +23,8 @@ import {
   type WslDistroSummary,
 } from './api.js';
 import { openRemoteWindow, OVERLAY_INTENT_ORIGIN } from './remote-window.js';
-import { renderSessionRow } from './ssh-panel.js';
+import { SessionList } from './session-list.js';
+import { LogView } from './log-view.js';
 import { EnvDialog } from './dialogs/env-dialog.js';
 import { createLogger } from '../util/logger.js';
 import { inputStyle, buttonStyle } from './styles.js';
@@ -79,7 +80,6 @@ export function WslSessionPanel(props: WslSessionPanelProps): ReactNode {
   const dshVersions = useDshVersions();
   const nodeVersions = useNodeVersions();
   const [stopRemote, setStopRemote] = React.useState(true);
-  const logBoxRef = React.useRef<HTMLDivElement | null>(null);
 
   // ---- 高级选项弹窗（null = 关闭；WSL 只挂环境变量弹窗，读写 wsl 域） ----
   const [openDialog, setOpenDialog] = React.useState<'env' | null>(null);
@@ -122,11 +122,6 @@ export function WslSessionPanel(props: WslSessionPanelProps): ReactNode {
   }, [setLoadError]);
   React.useEffect(() => { void loadDistros(false); }, [loadDistros]);
 
-  // 日志自动滚底
-  React.useEffect(() => {
-    const box = logBoxRef.current;
-    if (box !== null) box.scrollTop = box.scrollHeight;
-  }, [log]);
 
   // 换发行版时带出上次用过的远端目录
   const onDistroChange = (value: string): void => {
@@ -321,7 +316,7 @@ export function WslSessionPanel(props: WslSessionPanelProps): ReactNode {
         {openDialog === 'env' ? <EnvDialog transportType="wsl" onClose={closeDialog} t={t} /> : null}
       </section>
 
-      {/* ---- 会话表 ---- */}
+      {/* ---- 会话列表（共享组件） ---- */}
       <section>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6 }}>
           <strong style={{ fontSize: 14 }}>{t('sessions')}</strong>
@@ -331,42 +326,21 @@ export function WslSessionPanel(props: WslSessionPanelProps): ReactNode {
             {t('stopRemote')}
           </label>
         </div>
-        {loadError !== ''
-          ? <div style={{ color: '#ef4444', fontSize: 13, marginBottom: 6 }}>{t('loadError')}：{loadError}</div>
-          : null}
-        {sessions.length === 0
-          ? <div style={{ fontSize: 13, opacity: 0.6 }}>{t('noSessions')}</div>
-          : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {sessions.map(session => renderSessionRow(session, selectedId, t, DESKTOP, {
-                onSelect: setSelectedId,
-                onDisconnect: target => { void onDisconnect(target); },
-              }))}
-            </div>
-          )}
+        <SessionList
+          t={t}
+          sessions={sessions}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          onDisconnect={target => { void onDisconnect(target); }}
+          loadError={loadError}
+          isDesktop={DESKTOP}
+        />
       </section>
 
-      {/* ---- 进度日志 ---- */}
+      {/* ---- 进度日志（共享组件） ---- */}
       <section>
         <strong style={{ fontSize: 14 }}>{t('log')}</strong>
-        <div ref={logBoxRef} style={{
-          marginTop: 6, height: 240, overflowY: 'auto', whiteSpace: 'pre-wrap',
-          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-          fontSize: 12, lineHeight: 1.5, padding: '6px 8px',
-          border: '1px solid rgba(127,127,127,0.35)', borderRadius: 6,
-        }}>
-          {selectedId === null || log.length === 0
-            ? <span style={{ opacity: 0.55 }}>{t('logEmpty')}</span>
-            : log.map(entry => (
-              <div key={entry.seq}>
-                <span style={{ opacity: 0.55 }}>{entry.ts.slice(11, 19)}</span>
-                {' '}
-                <span style={{ opacity: 0.75 }}>[{entry.kind}]</span>
-                {' '}
-                <span style={entry.kind === 'error' ? { color: '#ef4444' } : undefined}>{entry.text}</span>
-              </div>
-            ))}
-        </div>
+        <LogView t={t} log={log} selectedId={selectedId} />
       </section>
     </div>
   );

@@ -6,7 +6,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { STATE_COLORS, STATE_LABEL_KEYS } from '../../src/util/session-display.js';
+import { SESSION_STATE_TAGS, STATE_COLORS, STATE_DOT_SEMANTICS, STATE_LABEL_KEYS } from '../../src/util/session-display.js';
 
 /** SessionStateTag 的所有合法值（与 src/session/lifecycle-state.ts 同步） */
 const EXPECTED_TAGS = [
@@ -110,5 +110,27 @@ describe('STATE_COLORS 与 STATE_LABEL_KEYS 一致性', () => {
     const colorKeys = Object.keys(STATE_COLORS).sort();
     const labelKeys = Object.keys(STATE_LABEL_KEYS).sort();
     assert.deepEqual(colorKeys, labelKeys);
+  });
+});
+
+describe('SESSION_STATE_TAGS 与 STATE_DOT_SEMANTICS', () => {
+  it('SESSION_STATE_TAGS 与 SessionStateTag 全集一致', () => {
+    assert.deepEqual([...SESSION_STATE_TAGS].sort(), [...EXPECTED_TAGS].sort());
+  });
+
+  it('STATE_DOT_SEMANTICS 的键集合与 STATE_COLORS 完全相同', () => {
+    assert.deepEqual(Object.keys(STATE_DOT_SEMANTICS).sort(), Object.keys(STATE_COLORS).sort());
+  });
+
+  it('STATE_DOT_SEMANTICS 的值都在 StateDot 五值域内', () => {
+    const domain = new Set(['done', 'warning', 'ongoing', 'error', 'idle']);
+    for (const [tag, semantic] of Object.entries(STATE_DOT_SEMANTICS)) {
+      assert.ok(domain.has(semantic), `${tag} 的状态点语义越界: ${semantic}`);
+    }
+  });
+
+  it('非终态的进行中状态都映射到 ongoing（连接中/重连中显示旋转弧）', () => {
+    assert.equal(STATE_DOT_SEMANTICS.connecting, 'ongoing');
+    assert.equal(STATE_DOT_SEMANTICS.reconnecting, 'ongoing');
   });
 });
