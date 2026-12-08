@@ -15,7 +15,7 @@
 import * as React from 'react';
 import type { ReactNode } from 'react';
 import type { RemoteExplorerLocaleKey } from './locales.js';
-import { messageOf, probeWslDistros } from './api.js';
+import { fetchHostPlatform, messageOf, probeWslDistros } from './api.js';
 import { SshSessionPanel } from './ssh-panel.js';
 import { WslSessionPanel } from './wsl-panel.js';
 import { Button } from './ui/button.js';
@@ -44,19 +44,6 @@ export interface RemoteSessionPageProps {
 }
 
 /**
- * 检测当前是否运行在 Windows 平台（WSL 仅在 Windows 上可用）。
- *
- * @returns 是 Windows 则 true
- */
-function isWindowsPlatform(): boolean {
-  try {
-    return /win/i.test(navigator.platform ?? '');
-  } catch {
-    return false;
-  }
-}
-
-/**
  * 远程会话页面。
  *
  * @param props - locale 注入面
@@ -64,11 +51,31 @@ function isWindowsPlatform(): boolean {
  */
 export function RemoteSessionPage(props: RemoteSessionPageProps): ReactNode {
   const { t } = props;
-  const showWsl = isWindowsPlatform();
+  /**
+   * 宿主平台（process.platform）。WSL 是宿主能力，必须问宿主：
+   * 用 navigator.platform 看的是浏览器所在系统，Windows 浏览器访问跑在
+   * Linux 上的 dsh 时会错误地给出 WSL 入口。未知（未取到）时按不支持处理。
+   */
+  const [hostPlatform, setHostPlatform] = React.useState<string | undefined>(undefined);
+  const showWsl = hostPlatform === 'win32';
   const [tab, setTab] = React.useState<TransportTab>('ssh');
   const [probe, setProbe] = React.useState<WslProbe>({ kind: 'idle' });
   const probing = React.useRef(false);
   const tabRefs = React.useRef<Record<TransportTab, HTMLButtonElement | null>>({ ssh: null, wsl: null });
+
+  // 挂载时问一次宿主平台；只问一次，平台不会在进程生命周期内变化
+  React.useEffect(() => {
+    let stopped = false;
+    void fetchHostPlatform().then((platform) => {
+      if (!stopped) setHostPlatform(platform);
+    });
+    return () => { stopped = true; };
+  }, []);
+
+  // 平台判定为不支持 WSL 时把 tab 拉回 SSH（例如用户在判定完成前点过 WSL）
+  React.useEffect(() => {
+    if (!showWsl && tab === 'wsl') setTab('ssh');
+  }, [showWsl, tab]);
 
   /**
    * 检测 WSL 可用性。用 ref 做 in-flight 守卫：重复点击 / 来回切 tab 不会并发多次请求。

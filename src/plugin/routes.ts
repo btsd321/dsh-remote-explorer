@@ -90,6 +90,13 @@ function buildRoutes(supervisor: SessionSupervisor): RouteDef[] {
       fetch: async () => Response.json({ ok: true, version: __PLUGIN_VERSION__ }),
     },
     {
+      // 宿主平台：WSL 是**宿主**能力，不能按浏览器所在系统判断
+      // （Windows 浏览器访问跑在 Linux 上的 dsh 时，后者不该出现 WSL 入口）
+      path: `${ROUTE_PREFIX}/platform`,
+      methods: ['GET'],
+      fetch: async () => Response.json({ platform: process.platform }),
+    },
+    {
       path: `${ROUTE_PREFIX}/hosts`,
       methods: ['GET'],
       fetch: async (request) => {
