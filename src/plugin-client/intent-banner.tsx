@@ -117,7 +117,8 @@ export function IntentBanner(props: IntentBannerProps): ReactNode {
         <Button variant="primary" size="sm" disabled={busy} onClick={() => { void run(); }}>
           {t('intentExecute')}
         </Button>
-        <Button variant="outline" size="sm" disabled={busy} onClick={dismiss}>
+        {/* 取消**不禁用**：请求挂住时它是唯一的退路（dismiss 只清本地状态与 hash） */}
+        <Button variant="outline" size="sm" onClick={dismiss}>
           {t('intentCancel')}
         </Button>
       </div>
