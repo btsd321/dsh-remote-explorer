@@ -22,8 +22,10 @@ import * as React from 'react';
 import type { ReactNode } from 'react';
 import { fetchAdvanced, messageOf, postAdvanced } from '../api.js';
 import type { RemoteExplorerLocaleKey } from '../locales.js';
-import { inputStyle, buttonStyle } from '../styles.js';
-import { DialogShell, dialogLoadState, rowButtonStyle } from './dialog-shell.js';
+import { Button } from '../ui/button.js';
+import { Input } from '../ui/input.js';
+import { IconClose } from '../ui/icons.js';
+import { DialogShell, dialogLoadState, DialogHint, DialogSaveError, DialogRow, DialogAddRow } from './dialog-shell.js';
 
 /** 变量名合法形态（与宿主侧 advanced-store 的校验一致，两端正则必须同步改） */
 const KEY_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -33,9 +35,6 @@ const RESERVED_KEYS = ['DSH_HOME', 'DSH_AGENTS_HOME', 'PATH'];
 
 /** 值中的控制字符（会破坏远端 runner 脚本的 env 赋值行；宿主半同样拒绝） */
 const CONTROL_CHAR_PATTERN = /[\u0000-\u001f\u007f]/;
-
-/** 等宽字体（与环境变量名/值的技术字符串气质一致） */
-const MONO_FONT_FAMILY = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
 /** 可编辑行 */
 interface EnvRow {
@@ -53,6 +52,8 @@ export interface EnvDialogProps {
   onClose: () => void;
   /** 命名空间绑定的翻译函数 */
   t: (key: RemoteExplorerLocaleKey) => string;
+  /** 触发元素：关闭后焦点回到它 */
+  triggerRef: React.RefObject<HTMLElement | null>;
 }
 
 /**
@@ -67,7 +68,7 @@ export interface EnvDialogProps {
  * @returns 弹窗浮层
  */
 export function EnvDialog(props: EnvDialogProps): ReactNode {
-  const { transportType, onClose, t } = props;
+  const { transportType, onClose, t, triggerRef } = props;
   const [rows, setRows] = React.useState<EnvRow[]>([]);
   /** 加载阶段：loading 拉取中；ready 可编辑；error 拉取失败（可重试） */
   const [loadPhase, setLoadPhase] = React.useState<'loading' | 'ready' | 'error'>('loading');
@@ -164,59 +165,40 @@ export function EnvDialog(props: EnvDialogProps): ReactNode {
 
   return (
     <DialogShell
-      title={t('envDialogTitle')} onClose={onClose}
+      title={t('envDialogTitle')} onClose={onClose} closeLabel={t('dlgClose')} triggerRef={triggerRef}
       footer={(
         <>
-          <button type="button" style={buttonStyle} disabled={busy} onClick={onClose}>
-            {t('dlgCancel')}
-          </button>
-          <button type="button" style={{ ...buttonStyle, fontWeight: 600 }}
-            disabled={busy || loadPhase !== 'ready'}
-            onClick={() => { void onSave(); }}>
+          <Button variant="outline" disabled={busy} onClick={onClose}>{t('dlgCancel')}</Button>
+          <Button variant="primary" disabled={busy || loadPhase !== 'ready'} onClick={() => { void onSave(); }}>
             {busy ? t('dlgSaving') : t('dlgSave')}
-          </button>
+          </Button>
         </>
       )}
     >
-      <div style={{ fontSize: 12, opacity: 0.7, lineHeight: 1.5 }}>{t('envDialogHint')}</div>
-      <div style={{ fontSize: 12, opacity: 0.7, lineHeight: 1.5 }}>{t('envDialogDomainHint')}</div>
+      <DialogHint>{t('envDialogHint')}</DialogHint>
+      <DialogHint>{t('envDialogDomainHint')}</DialogHint>
       {dialogLoadState(loadPhase, loadError, () => { setReloadTick(value => value + 1); }, t)}
       {loadPhase === 'ready'
         ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <>
             {rows.map((row, index) => (
-              <div key={index} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                <input
-                  value={row.name}
-                  placeholder={t('envKey')}
-                  spellCheck={false}
-                  style={{ ...inputStyle, flex: '0 0 38%', fontFamily: MONO_FONT_FAMILY }}
-                  onChange={event => updateRow(index, { name: event.target.value })}
-                />
-                <input
-                  value={row.value}
-                  placeholder={t('envValue')}
-                  spellCheck={false}
-                  style={{ ...inputStyle, flex: 1, fontFamily: MONO_FONT_FAMILY }}
-                  onChange={event => updateRow(index, { value: event.target.value })}
-                />
-                <button type="button" style={rowButtonStyle} title={t('envRemoveRow')}
-                  onClick={() => removeRow(index)}>✕</button>
-              </div>
+              <DialogRow key={index}>
+                <Input mono aria-label={t('envKey')} value={row.name} placeholder={t('envKey')}
+                  spellCheck={false} style={{ flex: '0 0 38%' }}
+                  onChange={event => updateRow(index, { name: event.target.value })} />
+                <Input mono aria-label={t('envValue')} value={row.value} placeholder={t('envValue')}
+                  spellCheck={false} style={{ flex: 1 }}
+                  onChange={event => updateRow(index, { value: event.target.value })} />
+                <Button variant="ghost" size="sm" icon={<IconClose />} aria-label={t('envRemoveRow')} title={t('envRemoveRow')}
+                  onClick={() => removeRow(index)} />
+              </DialogRow>
             ))}
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <button type="button" style={rowButtonStyle} onClick={addRow}>
-                + {t('envAddRow')}
-              </button>
-              <span style={{ fontSize: 11, opacity: 0.6 }}>{t('envSkipHint')}</span>
-            </div>
-          </div>
+            <DialogAddRow onClick={addRow} label={t('envAddRow')} hint={t('envSkipHint')} />
+          </>
         )
         : null}
-      <div style={{ fontSize: 12, opacity: 0.7, lineHeight: 1.5 }}>{t('envDialogApplyHint')}</div>
-      {saveError !== ''
-        ? <div style={{ color: '#ef4444', fontSize: 12 }}>{t('dlgSaveError')}{saveError}</div>
-        : null}
+      <DialogHint>{t('envDialogApplyHint')}</DialogHint>
+      {saveError !== '' ? <DialogSaveError>{t('dlgSaveError')}{saveError}</DialogSaveError> : null}
     </DialogShell>
   );
 }

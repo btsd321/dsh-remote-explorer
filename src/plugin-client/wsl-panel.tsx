@@ -38,6 +38,9 @@ import { Input } from './ui/input.js';
 import { Field } from './field.js';
 import css from './styles/form.module.css';
 import pickerCss from './styles/picker.module.css';
+import pageCss from './styles/page.module.css';
+
+// 标题与说明由页面壳（remote-session-page）统一；本面板只是 tab 下的一块内容
 
 const logger = createLogger('wsl-panel');
 
@@ -85,6 +88,9 @@ export function WslSessionPanel(props: WslSessionPanelProps): ReactNode {
   const dshVersions = useDshVersions();
   const nodeVersions = useNodeVersions();
   const [stopRemote, setStopRemote] = React.useState(true);
+
+  // ---- 环境变量弹窗入口按钮的 ref：关闭后焦点回到它 ----
+  const envButtonRef = React.useRef<HTMLButtonElement | null>(null);
 
   // ---- 高级选项弹窗（null = 关闭；WSL 只挂环境变量弹窗，读写 wsl 域） ----
   const [openDialog, setOpenDialog] = React.useState<'env' | null>(null);
@@ -195,18 +201,15 @@ export function WslSessionPanel(props: WslSessionPanelProps): ReactNode {
     return state;
   };
 
-  return (
-    <div style={{
-      display: 'flex', flexDirection: 'column', gap: 16,
-      padding: '16px 20px', height: '100%', overflowY: 'auto', boxSizing: 'border-box',
-    }}>
-      <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>{t('nav')}</h2>
-      <p style={{ margin: 0, opacity: 0.75, fontSize: 13 }}>{t('wslSectionIntro')}</p>
+  // 日志标题旁显示当前选中的会话名
+  const selected = sessions.find(item => item.sessionId === selectedId);
 
+  return (
+    <div className={pageCss.panel}>
       {/* ---- 同标签自动切入远端的倒计时（可取消） ---- */}
       {countdown !== null
         ? (
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+          <div className={pageCss.countdown}>
             <span>{t('countdown')} {countdown.seconds}s</span>
             <Button variant="outline" size="sm"
               onClick={() => { pendingNav.current = null; setCountdown(null); }}>
@@ -270,7 +273,7 @@ export function WslSessionPanel(props: WslSessionPanelProps): ReactNode {
           <div className={css.disclosureBody}>
             {/* WSL 只有环境变量（无代理/跳板机概念）；对齐 ssh-connect-form */}
             <div className={css.dialogEntries}>
-              <Button variant="outline" size="sm" onClick={() => { setOpenDialog('env'); }}>{t('advancedEnv')}</Button>
+              <Button ref={envButtonRef} variant="outline" size="sm" onClick={() => { setOpenDialog('env'); }}>{t('advancedEnv')}</Button>
             </div>
             <div className={css.fields}>
               <Field label={t('localPort')}>
@@ -325,14 +328,14 @@ export function WslSessionPanel(props: WslSessionPanelProps): ReactNode {
         </div>
 
         {/* ---- 高级选项弹窗（环境变量，读写 wsl 域；共享 DialogShell 浮层） ---- */}
-        {openDialog === 'env' ? <EnvDialog transportType="wsl" onClose={closeDialog} t={t} /> : null}
+        {openDialog === 'env' ? <EnvDialog transportType="wsl" onClose={closeDialog} t={t} triggerRef={envButtonRef} /> : null}
       </section>
 
       {/* ---- 会话列表（共享组件） ---- */}
       <section>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6 }}>
-          <strong style={{ fontSize: 14 }}>{t('sessions')}</strong>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, opacity: 0.75 }}>
+        <div className={pageCss.sectionHead}>
+          <strong>{t('sessions')}</strong>
+          <label className={pageCss.check}>
             <input type="checkbox" checked={stopRemote}
               onChange={event => setStopRemote(event.target.checked)} />
             {t('stopRemote')}
@@ -351,7 +354,10 @@ export function WslSessionPanel(props: WslSessionPanelProps): ReactNode {
 
       {/* ---- 进度日志（共享组件） ---- */}
       <section>
-        <strong style={{ fontSize: 14 }}>{t('log')}</strong>
+        <div className={pageCss.sectionHead}>
+          <strong>{t('log')}</strong>
+          {selected !== undefined && <span className={pageCss.sectionContext}>{selected.hostAlias}</span>}
+        </div>
         <LogView t={t} log={log} selectedId={selectedId} />
       </section>
     </div>
