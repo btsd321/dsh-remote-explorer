@@ -289,6 +289,43 @@ export function SshConnectForm(props: SshConnectFormProps): ReactNode {
     ? t('npmRegistryRequired')
     : undefined;
 
+  /**
+   * 底部主操作区：已连接主机 → 断开；否则桌面端单入口 / 浏览器端双入口。
+   * 三分支拆开写（不用嵌套三元），每条分支的语义各自独立。
+   *
+   * @returns 主操作按钮
+   */
+  const renderPrimaryActions = (): ReactNode => {
+    if (host.trim() !== '' && connectedHostAliases.has(host.trim())) {
+      // 选中已连接主机：按钮组整体切换为「断开」（含连接中与外部视图的主机都算
+      // 已连接；断开逻辑在面板层——需要会话表数据）
+      return (
+        <Button variant="danger" disabled={busy} onClick={() => { void onDisconnectHost(host.trim()); }}>
+          {busy ? t('connecting') : t('disconnect')}
+        </Button>
+      );
+    }
+    if (DESKTOP) {
+      // 桌面端单入口：就绪后开整窗浮动桌面（桌面壳无跨 origin 导航能力）
+      return (
+        <Button variant="primary" disabled={busy || host.trim() === ''} onClick={() => { void onConnect('window'); }}>
+          {busy ? t('connecting') : t('connectWindow')}
+        </Button>
+      );
+    }
+    // 浏览器端双入口（VS Code 语义）：当前标签 = 就绪后同标签切入；新标签 = 本页留守管理
+    return (
+      <>
+        <Button variant="primary" disabled={busy || host.trim() === ''} onClick={() => { void onConnect('current'); }}>
+          {busy ? t('connecting') : t('connectCurrent')}
+        </Button>
+        <Button variant="outline" disabled={busy || host.trim() === ''} onClick={() => { void onConnect('new'); }}>
+          {t('connectNew')}
+        </Button>
+      </>
+    );
+  };
+
   return (
     <section className={css.form}>
       <div className={css.fields}>
@@ -419,35 +456,7 @@ export function SshConnectForm(props: SshConnectFormProps): ReactNode {
       </details>
 
       <div className={css.footer}>
-        {host.trim() !== '' && connectedHostAliases.has(host.trim())
-          ? (
-            // 选中已连接主机：按钮组整体切换为「断开」（含连接中与外部视图的
-            // 主机都算已连接；断开逻辑在面板层——需要会话表数据）
-            <Button variant="danger" disabled={busy} onClick={() => { void onDisconnectHost(host.trim()); }}>
-              {busy ? t('connecting') : t('disconnect')}
-            </Button>
-          )
-          : DESKTOP
-            ? (
-              // 桌面端单入口：就绪后开整窗浮动桌面（桌面壳无跨 origin 导航能力）
-              <Button variant="primary" disabled={busy || host.trim() === ''}
-                onClick={() => { void onConnect('window'); }}>
-                {busy ? t('connecting') : t('connectWindow')}
-              </Button>
-            )
-            : (
-              // 浏览器端双入口（VS Code 语义）：当前标签 = 就绪后同标签切入；新标签 = 本页留守管理
-              <>
-                <Button variant="primary" disabled={busy || host.trim() === ''}
-                  onClick={() => { void onConnect('current'); }}>
-                  {busy ? t('connecting') : t('connectCurrent')}
-                </Button>
-                <Button variant="outline" disabled={busy || host.trim() === ''}
-                  onClick={() => { void onConnect('new'); }}>
-                  {t('connectNew')}
-                </Button>
-              </>
-            )}
+        {renderPrimaryActions()}
         {formError !== ''
           ? <p className={css.formError} role="alert">{t('connectError')}：{formError}</p>
           : null}

@@ -104,7 +104,7 @@
   gap: 6px;
 }
 
-.row > :last-child {
+.rowAction {
   flex: none;
 }
 
