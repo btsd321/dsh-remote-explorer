@@ -277,6 +277,23 @@ export async function postAdvanced(
  * @param refresh - true 时让宿主重新执行 wsl --list --verbose
  * @returns 发行版摘要列表（查询失败时为空数组，需要原因用 {@link probeWslDistros}）
  */
+/**
+ * 取宿主平台（process.platform 的取值，如 'win32' / 'linux' / 'darwin'）。
+ *
+ * WSL 是宿主能力：必须问宿主，而不是用 navigator.platform 看浏览器所在系统——
+ * 否则 Windows 浏览器访问 Linux 上的 dsh 时会错误地出现 WSL 入口。
+ *
+ * @returns 宿主平台标识；请求失败返回 undefined（调用方按「不支持」处理）
+ */
+export async function fetchHostPlatform(): Promise<string | undefined> {
+  try {
+    const result = await request<{ platform?: string }>('/platform');
+    return result.platform;
+  } catch {
+    // 取不到平台就当作不支持 WSL：宁可少一个入口，也不给一个必然失败的入口
+    return undefined;
+  }
+}
 export async function fetchWslDistros(refresh = false): Promise<WslDistroSummary[]> {
   return (await probeWslDistros(refresh)).distros;
 }
