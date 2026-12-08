@@ -121,6 +121,11 @@ export function SshConnectForm(props: SshConnectFormProps): ReactNode {
   const [busy, setBusy] = React.useState(false);
   const [formError, setFormError] = React.useState('');
 
+  // ---- 三个弹窗入口按钮的 ref：弹窗关闭后焦点回到触发按钮 ----
+  const jumpButtonRef = React.useRef<HTMLButtonElement | null>(null);
+  const envButtonRef = React.useRef<HTMLButtonElement | null>(null);
+  const proxyButtonRef = React.useRef<HTMLButtonElement | null>(null);
+
   // ---- 高级选项折叠区（校验失败时自动展开，让用户看到折叠区里的错误字段） ----
   const detailsRef = React.useRef<HTMLDetailsElement | null>(null);
 
@@ -327,9 +332,9 @@ export function SshConnectForm(props: SshConnectFormProps): ReactNode {
         <div className={css.disclosureBody}>
           {/* 高级选项三弹窗入口：连接前可配（全局记忆；跳板机按主机类型分流） */}
           <div className={css.dialogEntries}>
-            <Button variant="outline" size="sm" onClick={() => { setOpenDialog('jump'); }}>{t('advancedJump')}</Button>
-            <Button variant="outline" size="sm" onClick={() => { setOpenDialog('env'); }}>{t('advancedEnv')}</Button>
-            <Button variant="outline" size="sm" onClick={() => { setOpenDialog('proxy'); }}>{t('advancedProxy')}</Button>
+            <Button ref={jumpButtonRef} variant="outline" size="sm" onClick={() => { setOpenDialog('jump'); }}>{t('advancedJump')}</Button>
+            <Button ref={envButtonRef} variant="outline" size="sm" onClick={() => { setOpenDialog('env'); }}>{t('advancedEnv')}</Button>
+            <Button ref={proxyButtonRef} variant="outline" size="sm" onClick={() => { setOpenDialog('proxy'); }}>{t('advancedProxy')}</Button>
           </div>
           <div className={css.fields}>
             <Field label={t('privateKey')}>
@@ -451,11 +456,11 @@ export function SshConnectForm(props: SshConnectFormProps): ReactNode {
       {/* ---- 高级选项弹窗（三选一挂载；共享 DialogShell 浮层）。环境变量
           弹窗读写 ssh 域——高级选项按传输形态分域存储 ---- */}
       {openDialog === 'jump'
-        ? <JumpHostDialog hostValue={host} hosts={hosts} onClose={closeDialog}
+        ? <JumpHostDialog hostValue={host} hosts={hosts} onClose={closeDialog} triggerRef={jumpButtonRef}
           onSaved={entries => { setJumpEntries(entries); }} t={t} />
         : null}
-      {openDialog === 'env' ? <EnvDialog transportType="ssh" onClose={closeDialog} t={t} /> : null}
-      {openDialog === 'proxy' ? <ProxyDialog onClose={closeDialog} t={t} /> : null}
+      {openDialog === 'env' ? <EnvDialog transportType="ssh" onClose={closeDialog} t={t} triggerRef={envButtonRef} /> : null}
+      {openDialog === 'proxy' ? <ProxyDialog onClose={closeDialog} t={t} triggerRef={proxyButtonRef} /> : null}
     </section>
   );
 }
