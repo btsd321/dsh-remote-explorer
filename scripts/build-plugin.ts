@@ -29,7 +29,7 @@ import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
 import { bold, cyan, dim, green, println, ProgressReporter, red } from '../src/cli/output.js';
 import { HANDOFF_PKG_NAME } from '../src/handoff/protocol.js';
-import { collectStylesheets, cssModulesPlugin, footerWithStyles } from './css-modules.js';
+import { aggregateCss, collectStylesheets, cssModulesPlugin, type CssModuleTable } from './css-modules.js';
 import { toErrorMessage } from '../src/util/errors.js';
 
 /** 仓库根目录（脚本在 scripts/ 下，上一级即根） */
@@ -181,21 +181,21 @@ export async function buildPlugin(options: BuildPluginOptions = {}): Promise<voi
   // 2. 浏览器半 → lib/client.js（classic script，外层包 factory 注册壳）
   //    banner/footer 手工声明 module/exports：esbuild 的 CJS 产物末尾
   //    `module.exports = __toCommonJS(...)` 整体重赋值，footer 返回它即为
-  //    factory 的返回值（含 name/inject/apply）。样式分两步：collectStylesheets
-  //    先扫描编译全部 module.css，cssModulesPlugin 在 onLoad 时取类名表并标记
-  //    「被 import 了」；footer 要等 build 完才知道哪些样式真的被引用，所以
-  //    用 write:false 在内存里 build，再自己拼 footer 落盘
+  //    factory 的返回值（含 name/inject/apply）。
+  //    样式：collectStylesheets 先把全部 module.css 编译成「类名表 + CSS 文本」，
+  //    CSS 文本经 define 注入成 __DRE_CSS__，由 ui/style-host.tsx 以单例 <style>
+  //    装进 document.head——不依赖宿主 meta.stylesheets（那是 0.2.3-alpha.1 才有
+  //    的机制，0.2.2-rc.x 会静默丢弃）
   const stylesheets = collectStylesheets(join(REPO_ROOT, 'src', 'plugin-client'));
   const clientBanner = `window.__ModuleLoader__.load({ id: ${JSON.stringify(pkg.name)}, factory: (require) => { `
     + 'var module = { exports: {} }; var exports = module.exports;';
-  const clientResult = await build({
+  await build({
     entryPoints: [join(REPO_ROOT, 'src', 'plugin-client', 'index.tsx')],
     outfile: join(libDirectory, 'client.js'),
     format: 'cjs',
     platform: 'browser',
     target: 'es2020',
     bundle: true,
-    write: false,
     // react 由 __ModuleLoader__ factory 的同步 require 命中模块表——dsh 0.2.3 起
     // 由 @deepseek-ai/dsh-client-ui-react row 提供 React 19.3（0.2.2 及之前由外壳
     // 种子提供 18.x）。本插件不用 19-only API，两级运行时都能跑；external 必须
@@ -205,22 +205,45 @@ export async function buildPlugin(options: BuildPluginOptions = {}): Promise<voi
     jsx: 'transform',
     jsxFactory: 'React.createElement',
     jsxFragment: 'React.Fragment',
-    // CSS Modules：源码 import x.module.css → 类名表 + 样式文本（见 scripts/css-modules.ts）
+    // CSS Modules：源码 import x.module.css → 类名表（见 scripts/css-modules.ts）
     plugins: [cssModulesPlugin(stylesheets)],
-    define,
+    define: { ...define, __DRE_CSS__: JSON.stringify(aggregateCss(stylesheets)) },
     minify,
     banner: { js: clientBanner },
+    footer: { js: 'return module.exports; } });' },
   });
-  const clientCode = clientResult.outputFiles[0]?.text;
-  if (clientCode === undefined) throw new Error('浏览器半构建没有产出 client.js');
-  // 有样式时多传 meta：宿主 DocumentStyles 订阅本包的激活状态，自动安装/卸载
-  // <style>（dsh 0.2.2-rc.2 起；更早的宿主忽略 meta 字段，只是没样式不会崩）
-  writeFileSync(join(libDirectory, 'client.js'), `${clientCode}${footerWithStyles(stylesheets)}\n`);
+  assertStylesInBundle(join(libDirectory, 'client.js'), stylesheets);
 
   // 两个浏览器半产物同一条 React 边界，都要断言（handoff 在远端会话里跑，
   // 漂移只会在远端暴露，本地沙箱看不到）
   for (const bundle of ['client.js', 'handoff-client.js']) {
     assertReactExternal(join(libDirectory, bundle));
+  }
+}
+
+/**
+ * 断言每个 module.css 都进了浏览器半产物。
+ *
+ * 样式全靠一个 define 常量（`__DRE_CSS__`）承载：StyleHost 若被 tree-shake 掉、
+ * define 键名被改、或扫描根不再匹配，构建照样成功，但发布出去的 client.js 一条
+ * CSS 都没有——运行时表现正是「只有文本和边框线」这种只在真实安装里才发现的
+ * 静默缺陷。这里按 fileId 逐条核对产物里的 `/* fileId *&#47;` 标记（aggregateCss
+ * 为每个文件写一行），missing 就构建失败。
+ *
+ * @param clientBundlePath - lib/client.js 路径
+ * @param table - collectStylesheets 的产物
+ * @throws Error 有样式没进产物
+ */
+function assertStylesInBundle(clientBundlePath: string, table: CssModuleTable): void {
+  const code = readFileSync(clientBundlePath, 'utf8');
+  const missing = [...table.values()]
+    .map(entry => entry.fileId)
+    .filter(fileId => !code.includes(`/* ${fileId} */`));
+  if (missing.length > 0) {
+    throw new Error(`以下样式没进 client.js（__DRE_CSS__ 注入失效，会以无样式形态发布）：${missing.join('、')}`);
+  }
+  if (!code.includes('data-dre-styles')) {
+    throw new Error('client.js 里没有 data-dre-styles 标记——StyleHost 可能被 tree-shake 掉了');
   }
 }
 
