@@ -21,7 +21,7 @@ import type { Context } from '@deepseek-ai/cordis';
 // 仅为激活 ctx.connection 的模块类型增广（HostConnectionHandle），不产生运行时代码
 import type {} from '@deepseek-ai/dsh-client-connection';
 import { listHosts, refreshConfig, type JumpEntry } from '../hosts/ssh-config-parser.js';
-import { listWslDistros, refreshWslCache } from '../hosts/wsl-distro-parser.js';
+import { probeWslDistros } from '../hosts/wsl-distro-parser.js';
 import { fetchDshVersions } from '../provision/dsh-version-fetch.js';
 import { fetchNodeVersions } from '../provision/node-version-fetch.js';
 import { isValidLocalResourceDownloadMode, type LocalResourceDownloadMode } from '../provision/local-download-mode.js';
@@ -108,10 +108,11 @@ function buildRoutes(supervisor: SessionSupervisor): RouteDef[] {
       methods: ['GET'],
       fetch: async (request) => {
         try {
-          // ?refresh=1 时刷新缓存（安装/卸载发行版后）
-          if (new URL(request.url).searchParams.get('refresh') === '1') refreshWslCache();
-          const distros = await listWslDistros();
-          return Response.json({ distros });
+          // ?refresh=1 时刷新缓存（安装/卸载发行版后）；error 让面板能区分
+          // 「没装 WSL」与「查询失败」，不再一律显示「未安装」
+          const refresh = new URL(request.url).searchParams.get('refresh') === '1';
+          const probe = await probeWslDistros(refresh);
+          return Response.json(probe);
         } catch (error) {
           return internalError(error);
         }
