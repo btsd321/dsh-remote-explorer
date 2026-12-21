@@ -322,4 +322,6 @@ Node distributions are verified against SHASUMS256 on download and cached in `di
 
 ## License
 
-Apache License 2.0 — see [LICENSE](LICENSE).
+[MITNC-1.0](https://github.com/the-shop/mitnc) (MIT + NO CLAUDE) — see [LICENSE](LICENSE).
+
+This is a source-available license, not an OSI-approved open-source license.
