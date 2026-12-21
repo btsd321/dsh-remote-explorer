@@ -4,7 +4,7 @@
  *              的推断入口路径、DSHBIN/DSH 两行的「存在但不可运行」判定、空值
  *              与无 dsh 行的语义。探测脚本本身是远端 shell 拼接，这里只锁住
  *              「输出 → 结构」的解析契约，真实脚本行为由 doctor 实跑验证
- *              （CLAUDE.md 硬约束）。
+ *              （AGENTS.md 硬约束）。
  */
 
 import { describe, it } from 'node:test';

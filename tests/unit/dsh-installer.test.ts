@@ -14,7 +14,7 @@
  *
  * 不覆盖 resolveDshCandidates / resolveDshVersion 的远端交互
  * （npm view + JSON 解析）——那是 provision 命令的实跑范畴
- * （CLAUDE.md：改动引导逻辑后必须真实验证）。
+ * （AGENTS.md：改动引导逻辑后必须真实验证）。
  */
 
 import { describe, it } from 'node:test';

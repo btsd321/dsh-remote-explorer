@@ -6,7 +6,7 @@
  *              （损坏 JSON / 缺字段 / 非法字段按「未装」处理）。
  *
  * 不覆盖 ensurePnpm 的远端交互（exec/cat/install）——那是 doctor 与
- * provision 命令的实跑范畴（CLAUDE.md：改动引导逻辑后必须真实验证）。
+ * provision 命令的实跑范畴（AGENTS.md：改动引导逻辑后必须真实验证）。
  */
 
 import { describe, it } from 'node:test';
