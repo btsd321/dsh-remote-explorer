@@ -313,6 +313,6 @@ AI agent 在本仓库执行代码变更时，按以下清单自检：
 | **提交 `.worktrees/` 目录** | `.worktrees/` 是 worktree 临时工作区，已在 `.gitignore` 中排除 |
 | force push 已推送的分支 | 除非 Lead 明确要求重写历史 |
 | 使用 `git merge --squash` | 保留完整提交历史，merge 时用 `--no-ff` |
-| 提交含 `.claude/`、`.agents/`、`agent/`、`tasks/` 的文件 | 已在 .gitignore 中排除 |
+| 提交含 `.agents/`、`agent/`、`tasks/` 的文件 | 已在 .gitignore 中排除 |
 | 提交信息用英文 | 本仓库一律中文 |
 | 提交 src/ 改动时不带 lib/ 更新 | lib/ 是构建产物，必须与源码同步提交 |
