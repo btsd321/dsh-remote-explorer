@@ -53,7 +53,6 @@ lerna-debug.log*
 *.swp
 
 # AI agent 工具配置与产出（本地使用，不提交）
-.claude/
 .agents/
 agent/
 skills-lock.json

@@ -320,6 +320,6 @@ Node 发行包下载时按 SHASUMS256 校验，缓存在 `dist/.node-cache`，�
 
 ## 许可
 
-[MITNC-1.0](https://github.com/the-shop/mitnc)（MIT + NO CLAUDE）许可证，详见 [LICENSE](LICENSE)。
+[MITNC-1.0](https://github.com/the-shop/mitnc) 许可证，详见 [LICENSE](LICENSE)。
 
 该许可证属于源码可用许可证，不属于 OSI 认可的开源许可证。
