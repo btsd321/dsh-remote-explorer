@@ -582,8 +582,10 @@ export class TunnelProxyCredential implements CredentialStrategy {
   /**
    * 处理 `/manage/*` 管理路由：按操作名分派到监督器闭包，JSON 回应。
    *
-   * 操作集：`state`（?id=）、`log`（?id=&since=）、`meta`。监督器抛错
-   * （如 not_found）转 404——远端组件按「会话已消失」收敛选中态。
+   * 操作集：`state`（?id=）、`log`（?id=&since=&epoch=）、`meta`。`log` 的
+   * 响应是游标协议形状 `{ epoch, log, reset, truncated }`（契约见
+   * src/plugin/session-log.ts 的 LogReadResult）。监督器抛错（如 not_found）
+   * 转 404——远端组件按「会话已消失」收敛选中态。
    *
    * @param path - 请求路径（不含查询串）
    * @param query - 查询串（含前导 ?）

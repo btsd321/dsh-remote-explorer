@@ -388,8 +388,8 @@ export async function refreshWslReverseOnReconnect(
  *
  * @param transport - 已连接的 WSL 传输
  * @param credential - 凭据代理（取反向端点 host:port）
- * @param options - 阶段回调（OpenSessionOptions 的 onStageSkip 子集；
- *                  重连路径传空对象，只进运行日志）
+ * @param options - 阶段回调（OpenSessionOptions 的 onStageSkip 子集；首次连接
+ *                  与重连都经它把自检告警送进连接日志/面板日志）
  */
 export async function checkWslReverseLink(
   transport: RemoteTransport,

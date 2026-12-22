@@ -354,21 +354,7 @@ export class RemoteSession {
   async close(options: CloseSessionOptions = {}): Promise<void> {
     if (this.closed) return;
     this.closed = true;
-    await this.teardownSession(options.stopRemote === true);
-    this.apply({ type: 'disconnect' });
-  }
 
-  /**
-   * 释放会话级资源（心跳、本机正向监听、反向转发/监听、凭据代理、密码缓存、
-   * 可选停止远端进程、传输实例）。
-   *
-   * 只做资源释放，**不改状态机**：close() 之后要 apply(disconnect)；而重连
-   * 耗尽后的收尾必须保持 reconnect-exhausted 状态（面板要显示耗尽原因），
-   * 不能走 disconnect 转移把状态覆盖成「已断开」。
-   *
-   * @param stopRemote - 是否同时停止远端 dsh 进程
-   */
-  private async teardownSession(stopRemote: boolean): Promise<void> {
     this.heartbeat?.stop();
     await this.forward.close();
     await this.detachReverseForward();
@@ -379,7 +365,7 @@ export class RemoteSession {
     this.passwords?.clear();
     removeSession(this.sessionId, process.pid);
 
-    if (stopRemote) {
+    if (options.stopRemote === true) {
       try {
         await stopRemoteDsh(
           { transport: this.transport, paths: this.provisioned.paths },
@@ -389,6 +375,7 @@ export class RemoteSession {
     }
 
     await this.transport.dispose();
+    this.apply({ type: 'disconnect' });
   }
 
   /** 登记到本机会话表 */
@@ -473,48 +460,38 @@ export class RemoteSession {
 
     if (!this.reconnectConfig.enabled) {
       this.apply({ type: 'fail', error: '自动重连已禁用' });
-    } else {
-      for (let attempt = 1; attempt <= this.reconnectConfig.maxAttempts; attempt += 1) {
-        if (this.closed) return;
+      return;
+    }
 
-        this.apply({ type: 'reconnect-start' });
-        try {
-          await wait(backoffDelay(attempt, this.reconnectConfig));
-          await this.reconnectOnce();
-          this.apply({ type: 'reconnect-ok' });
-          this.reconnectLog(
-            'info',
-            `重连成功（第 ${attempt} 次尝试），本机端口 127.0.0.1:${this.forward.localPort} 不变`,
-          );
-          this.register();
-          this.startHeartbeat();
-          return;
-        } catch (error) {
-          this.apply({ type: 'reconnect-fail', error: toErrorMessage(error) });
-          // 密码/密钥被服务端拒绝：等退避再试也不会好，直接终结重连
-          if (isAuthFailure(error)) {
-            this.apply({ type: 'fail', error: '认证失败：密码或密钥已失效，请重新 connect' });
-            break;
-          }
-          if (isTerminal(this.state)) break;
+    for (let attempt = 1; attempt <= this.reconnectConfig.maxAttempts; attempt += 1) {
+      if (this.closed) return;
+
+      this.apply({ type: 'reconnect-start' });
+      try {
+        await wait(backoffDelay(attempt, this.reconnectConfig));
+        await this.reconnectOnce();
+        this.apply({ type: 'reconnect-ok' });
+        this.reconnectLog(
+          'info',
+          `重连成功（第 ${attempt} 次尝试），本机端口 127.0.0.1:${this.forward.localPort} 不变`,
+        );
+        this.register();
+        this.startHeartbeat();
+        return;
+      } catch (error) {
+        this.apply({ type: 'reconnect-fail', error: toErrorMessage(error) });
+        // 密码/密钥被服务端拒绝：等退避再试也不会好，直接终结重连
+        if (isAuthFailure(error)) {
+          this.apply({ type: 'fail', error: '认证失败：密码或密钥已失效，请重新 connect' });
+          break;
         }
+        if (isTerminal(this.state)) break;
       }
     }
 
     // 重连用尽：注销本进程这条视图，让 status 不再显示一个已死的隧道。
     // 远端 dsh 可能仍在跑——它是 detach 的，下次 connect 会探到并复用
     removeSession(this.sessionId, process.pid);
-
-    // 终结态：本机监听/凭据代理/反向监听是为活会话准备的，已无继续持有的意义。
-    // 静默收尾（不走 close() 的 apply(disconnect)）——保留 reconnect-exhausted
-    // 状态让面板显示耗尽原因；supervisor 在该状态回调里清掉 record.session，
-    // 用户无需先点「断开」即可再次发起连接。
-    if (this.state.tag === 'reconnect-exhausted' && !this.closed) {
-      this.closed = true;
-      try {
-        await this.teardownSession(false);
-      } catch { /* 收尾失败不改变终结态，资源最终由进程退出回收 */ }
-    }
   }
 
   /**
@@ -602,7 +579,7 @@ export class RemoteSession {
         if (this.reverseListener !== undefined) {
           // 重连是后台行为：不报 [开始]/[完成] 阶段进度；自检失败的告警经明细回调进面板日志
           await checkWslReverseLink(next, this.credential, {
-            onStageSkip: (reason) => { this.options.onReconnectLog?.('warn', reason); },
+            onStageSkip: (reason) => { this.reconnectLog('warn', reason); },
           });
         } else {
           this.reverseHandle = await attachReverseForward(next, this.credential, this.options);
@@ -678,7 +655,7 @@ export class RemoteSession {
    * @param level - 级别（info/warn/error）
    * @param text - 中文内容（不得含密码/令牌）
    */
-  private reconnectLog(level: 'info' | 'warn' | 'error', text: string): void {
+  private reconnectLog(level: 'info' | 'warn', text: string): void {
     this.options.onReconnectLog?.(level, text);
   }
 }

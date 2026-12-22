@@ -21,7 +21,7 @@ function entry(seq: number): LogEntry {
 }
 
 describe('applyLogDelta 游标归并', () => {
-  it('首次响应带 epoch → 整表替换（空游标 → 全量日志）', () => {
+  it('首次响应带 epoch（空游标）→ 采纳代际并追加（写入空列表即全量）', () => {
     const next = applyLogDelta(EMPTY_LOG_CURSOR, {
       epoch: 'epoch-1', log: [entry(1), entry(2)], reset: false,
     });
@@ -54,6 +54,14 @@ describe('applyLogDelta 游标归并', () => {
     assert.equal(next.epoch, 'epoch-new');
     assert.deepEqual(next.log.map(item => item.seq), [1]);
     assert.equal(next.lastSeq, 1);
+  });
+
+  it('旧宿主累积（epoch=null）后首次拿到 epoch：只采纳代际，仍按增量追加，不丢已累积日志', () => {
+    const state = { epoch: null, lastSeq: 2, log: [entry(1), entry(2)] };
+    const next = applyLogDelta(state, { epoch: 'epoch-new', log: [entry(3)], reset: false });
+    assert.equal(next.epoch, 'epoch-new');
+    assert.equal(next.lastSeq, 3);
+    assert.deepEqual(next.log.map(item => item.seq), [1, 2, 3]);
   });
 
   it('reset=true 且空日志 → 清空并归零 lastSeq', () => {

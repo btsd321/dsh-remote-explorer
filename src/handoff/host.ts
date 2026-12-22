@@ -132,7 +132,7 @@ function buildRoutes(): RouteDef[] {
  * 经反向隧道回调本机管理路由并透传 JSON 响应。
  *
  * @param op - 管理操作名
- * @param query - 查询参数（id/since）
+ * @param query - 查询参数（id / since / epoch；epoch 仅 log 操作携带）
  * @returns 本机响应原样透传；材料缺失 503、本机不可达 502
  */
 async function callManage(op: string, query: URLSearchParams): Promise<Response> {
