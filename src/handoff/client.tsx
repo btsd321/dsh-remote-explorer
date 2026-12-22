@@ -172,6 +172,8 @@ function HandoffPill(props: HandoffPillProps): ReactNode {
   const [log, setLog] = React.useState<HandoffLogEntry[]>([]);
   const [menuPos, setMenuPos] = React.useState<{ left: number; bottom: number } | null>(null);
   const lastSeq = React.useRef(0);
+  /** 日志流代际（随响应带回；变化或 reset=true 时整表替换本地日志，不能追加） */
+  const logEpoch = React.useRef<string | null>(null);
   const logBoxRef = React.useRef<HTMLDivElement | null>(null);
   const buttonRef = React.useRef<HTMLButtonElement | null>(null);
   // meta 失败是否已警告过：meta 本身只拉一次（非轮询），守卫主要防 React
@@ -253,19 +255,33 @@ function HandoffPill(props: HandoffPillProps): ReactNode {
     if (!open || meta === undefined || meta === null) {
       setLog([]);
       lastSeq.current = 0;
+      logEpoch.current = null;
       return;
     }
     const sessionId = meta.sessionId;
     let stopped = false;
     lastSeq.current = 0;
+    logEpoch.current = null;
     setLog([]);
     const tick = async (): Promise<void> => {
       try {
-        const response = await fetch(
-          `${HANDOFF_ROUTE_PREFIX}/log?id=${encodeURIComponent(sessionId)}&since=${lastSeq.current}`,
-        );
+        const query = new URLSearchParams({ id: sessionId, since: String(lastSeq.current) });
+        if (logEpoch.current !== null) query.set('epoch', logEpoch.current);
+        const response = await fetch(`${HANDOFF_ROUTE_PREFIX}/log?${query.toString()}`);
         if (stopped || !response.ok) return;
-        const body = await response.json() as { log: HandoffLogEntry[] };
+        const body = await response.json() as {
+          log: HandoffLogEntry[]; epoch?: string; reset?: boolean;
+        };
+        const nextEpoch = typeof body.epoch === 'string' ? body.epoch : null;
+        const reset = body.reset === true
+          || (nextEpoch !== null && nextEpoch !== logEpoch.current);
+        if (reset) {
+          // 游标代际变化 / since 被淘汰：响应是全量保留日志，整表替换而非追加
+          logEpoch.current = nextEpoch;
+          lastSeq.current = body.log[body.log.length - 1]?.seq ?? 0;
+          setLog(body.log);
+          return;
+        }
         if (body.log.length > 0) {
           lastSeq.current = body.log[body.log.length - 1]?.seq ?? lastSeq.current;
           setLog(previous => [...previous, ...body.log]);
