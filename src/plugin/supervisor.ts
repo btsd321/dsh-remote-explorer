@@ -553,6 +553,10 @@ export class SessionSupervisor {
         onStateChange: (state, description) => {
           record.state = state;
           this.push(record, 'state', description);
+          // 重连耗尽：RemoteSession 已静默收尾（释放本机监听/代理等），这里不再持
+          // 旧 session 引用——否则 startConnect 的去重会把终结态当「运行中」拒绝，
+          // 快照也会继续带失效的 url/端口
+          if (state.tag === 'reconnect-exhausted') record.session = undefined;
         },
         // 自动重连尝试的明细结果行（复用/重启远端、成功汇总、WSL 自检告警）
         onReconnectLog: (level, text) => { this.push(record, level, text); },
