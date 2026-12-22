@@ -9,7 +9,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DEFAULT_LIFECYCLE_CONFIG, INITIAL_STATE, transition, type SessionState,
+  DEFAULT_LIFECYCLE_CONFIG, INITIAL_STATE, describeState, transition, type SessionState,
 } from '../../src/session/lifecycle-state.js';
 
 describe('transition 引用去重契约（防状态日志刷屏）', () => {
@@ -86,5 +86,22 @@ describe('transition 核心转移', () => {
     const connected: SessionState = { tag: 'connected', missedHeartbeats: 0, reconnectAttempts: 0 };
     const disconnected = transition(connected, { type: 'disconnect' });
     assert.equal(disconnected.tag, 'disconnected');
+  });
+});
+
+describe('describeState 文案', () => {
+  it('reconnect-failed 带上 lastError（自动重连日志必须能看到失败原因）', () => {
+    const state: SessionState = {
+      tag: 'reconnect-failed', missedHeartbeats: 5, reconnectAttempts: 1,
+      lastError: 'connect ECONNREFUSED 127.0.0.1:22',
+    };
+    const text = describeState(state);
+    assert.ok(text.includes('已试 1 次'));
+    assert.ok(text.includes('connect ECONNREFUSED 127.0.0.1:22'));
+  });
+
+  it('reconnect-failed 缺 lastError 时回落「原因未知」', () => {
+    const state: SessionState = { tag: 'reconnect-failed', missedHeartbeats: 5, reconnectAttempts: 2 };
+    assert.equal(describeState(state), '重连失败（已试 2 次）：原因未知');
   });
 });

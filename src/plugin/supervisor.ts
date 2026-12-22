@@ -554,6 +554,8 @@ export class SessionSupervisor {
           record.state = state;
           this.push(record, 'state', description);
         },
+        // 自动重连尝试的明细结果行（复用/重启远端、成功汇总、WSL 自检告警）
+        onReconnectLog: (level, text) => { this.push(record, level, text); },
         onForwardError: (message) => { this.push(record, 'error', message); },
         // 远端 handoff 组件经反向隧道 /manage/* 回调的闭包：state/log 走本
         // 监督器的登记项，meta 带管理页地址与协议版本（版本戳供远端判级）

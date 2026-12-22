@@ -196,7 +196,7 @@ export function describeState(state: SessionState): string {
     case 'connected': return '已连接';
     case 'heartbeat-missed': return `心跳丢失 ${state.missedHeartbeats} 次`;
     case 'reconnecting': return `重连中（第 ${state.reconnectAttempts} 次）`;
-    case 'reconnect-failed': return `重连失败（已试 ${state.reconnectAttempts} 次）`;
+    case 'reconnect-failed': return `重连失败（已试 ${state.reconnectAttempts} 次）：${state.lastError ?? '原因未知'}`;
     case 'reconnect-exhausted': return `连接已断开：${state.lastError ?? '原因未知'}`;
     case 'disconnected': return '已断开';
   }

@@ -120,6 +120,13 @@ export async function runConnect(options: ConnectCommandOptions): Promise<number
       onStageDone: (detail) => progress.done(detail),
       onStageSkip: (reason) => progress.skip(reason),
       onStateChange,
+      // 自动重连的尝试结果明细：失败原因已随 onStateChange 的 reconnect-failed 描述带出，
+      // 这里补复用/重启结论、成功汇总与 WSL 自检告警
+      onReconnectLog: (level, text) => {
+        if (level === 'error') println(red(`✗ ${text}`));
+        else if (level === 'warn') println(yellow(`! ${text}`));
+        else println(dim(`↻ ${text}`));
+      },
     });
   } catch (error) {
     progress.fail(toErrorMessage(error));
