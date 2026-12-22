@@ -616,7 +616,10 @@ export class TunnelProxyCredential implements CredentialStrategy {
       }
       if (op === 'log') {
         const since = Number.parseInt(params.get('since') ?? '0', 10);
-        send(200, { log: this.manage.log(id, Number.isFinite(since) ? since : 0) });
+        const epochRaw = params.get('epoch');
+        const epoch = epochRaw !== null && epochRaw !== '' ? epochRaw : undefined;
+        // manage.log 返回的已是完整响应形状 { epoch, log, reset, truncated }（同 /session 的日志部分）
+        send(200, this.manage.log(id, Number.isFinite(since) ? since : 0, epoch));
         return;
       }
       send(404, { code: 'bad_usage', message: `未知管理操作 ${op}` });

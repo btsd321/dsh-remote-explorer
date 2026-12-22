@@ -149,15 +149,18 @@ function buildRoutes(supervisor: SessionSupervisor): RouteDef[] {
       fetch: async () => Response.json(supervisor.offline ? { versions: [] } : await fetchNodeVersions()),
     },
     {
-      // 单会话详情 + 增量日志（面板 1.5s 轮询 ?id=<会话id>&since=<seq>）
+      // 单会话详情 + 增量日志（面板 1.5s 轮询 ?id=<会话id>&since=<seq>&epoch=<游标代际>）
+      // epoch 与 since 一起构成游标；响应带 epoch/reset/truncated（契约见 session-log.ts）
       path: `${ROUTE_PREFIX}/session`,
       methods: ['GET'],
       fetch: async (request) => {
         const params = new URL(request.url).searchParams;
         const id = params.get('id') ?? '';
         const since = Number.parseInt(params.get('since') ?? '0', 10);
-        const log = supervisor.getLog(id, Number.isFinite(since) ? since : 0);
-        if (log === undefined) {
+        const epochRaw = params.get('epoch');
+        const epoch = epochRaw !== null && epochRaw !== '' ? epochRaw : undefined;
+        const result = supervisor.getLog(id, Number.isFinite(since) ? since : 0, epoch);
+        if (result === undefined) {
           return Response.json({ error: `没有会话 ${id}` }, { status: 404 });
         }
         // getLog 命中即证明会话在 supervisor 内存中，快照直接内存直查——
@@ -167,7 +170,7 @@ function buildRoutes(supervisor: SessionSupervisor): RouteDef[] {
         const snapshot = supervisor.snapshotById(id);
         return Response.json({
           ...(snapshot !== undefined ? { session: toPanelSession(snapshot) } : {}),
-          log,
+          ...result,
         });
       },
     },

@@ -36,11 +36,14 @@ import { computeSessionId } from '../util/session-id.js';
 import { normalizeRemoteCwd, validateRemoteCwd } from '../util/remote-cwd.js';
 import { toErrorMessage } from '../util/errors.js';
 import { createLogger } from '../util/logger.js';
+import {
+  SessionLogStore, type LogEntry, type LogKind, type LogReadResult,
+} from './session-log.js';
+
+// 日志条目形状已移到 session-log.ts（日志流与游标契约同文件）；re-export 维持既有 import 路径
+export type { LogEntry, LogKind } from './session-log.js';
 
 const log = createLogger('supervisor');
-
-/** 每会话日志缓冲上限（超出丢最旧；面板按 seq 增量拉取，够用即可） */
-const MAX_LOG_ENTRIES = 1_000;
 
 /** 快照里附带的日志尾部条数（列表视图用，详情走增量接口） */
 const LOG_TAIL_SIZE = 20;
@@ -57,29 +60,6 @@ const LOG_TAIL_SIZE = 20;
  */
 export function transportTypeOfHostAlias(hostAlias: string): TransportType {
   return hostAlias.startsWith('wsl:') ? 'wsl' : 'ssh';
-}
-
-/** 日志条目类别（只允许 info/warn/error + state 生命周期） */
-export type LogKind =
-  /** 生命周期状态变化 */
-  | 'state'
-  /** 错误（连接失败、转发失败等） */
-  | 'error'
-  /** 警告 */
-  | 'warn'
-  /** 一般信息（含阶段进度，以 [开始]/[完成]/[跳过] 前缀区分） */
-  | 'info';
-
-/** 一条面板/命令可读的日志 */
-export interface LogEntry {
-  /** 单调递增序号（增量拉取用 ?since=seq） */
-  seq: number;
-  /** ISO 8601 时间戳 */
-  ts: string;
-  /** 类别 */
-  kind: LogKind;
-  /** 内容（中文；绝不含密码/令牌） */
-  text: string;
 }
 
 /** 会话快照（命令文本、工具 JSON、面板路由的共用数据形状） */
@@ -246,10 +226,6 @@ interface SupervisedSession {
   connectError: string | undefined;
   /** 就绪的会话对象 */
   session: RemoteSession | undefined;
-  /** 日志缓冲（有界） */
-  log: LogEntry[];
-  /** 下一条日志的序号 */
-  seq: number;
   /** 发起时间 */
   startedAt: string;
   /** 本机管理页 origin（面板连接时带来；CLI/命令发起缺省） */
@@ -265,6 +241,15 @@ interface SupervisedSession {
  */
 export class SessionSupervisor {
   private readonly sessions = new Map<string, SupervisedSession>();
+
+  /**
+   * 会话日志流（按 sessionId 存续，**不随 record 替换**）。
+   *
+   * 与 sessions 分开存放：同 sessionId 断开重连时 record 会被 startConnect
+   * 整个替换，但日志缓冲、seq 与 epoch 必须继续——否则面板拿着旧 since
+   * 增量拉取时，新一轮从 1 开始的 seq 会被 `seq > since` 全部滤掉。
+   */
+  private readonly logStreams = new Map<string, SessionLogStore>();
 
   /**
    * @param defaults - 插件配置提供的默认值
@@ -313,12 +298,11 @@ export class SessionSupervisor {
       connecting: true,
       connectError: undefined,
       session: undefined,
-      log: [],
-      seq: 0,
       startedAt: new Date().toISOString(),
       managerUrl: request.managerUrl,
     };
     this.sessions.set(sessionId, record);
+    // 日志流按 sessionId 复用（logStreams 不随 record 替换）——重连后续写同一 seq 空间
     this.push(record, 'info', `发起连接 ${request.hostAlias} → ${remoteCwd || '远端家目录'}`);
     void this.runOpen(record, request);
     return this.snapshotOf(record);
@@ -413,16 +397,17 @@ export class SessionSupervisor {
   }
 
   /**
-   * 取某会话自 seq 之后的增量日志。
+   * 取某会话自 seq 之后的增量日志与游标代际信息。
    *
    * @param sessionId - 会话 id
    * @param since - 起始序号（不含）；0 = 全部
-   * @returns 日志条目；会话不存在时 undefined
+   * @param epoch - 调用方所持的日志流代际；缺省 = 旧客户端按当前代际增量读
+   * @returns 增量或全量快照 + reset/truncated 标记；会话不存在时 undefined
    */
-  getLog(sessionId: string, since = 0): LogEntry[] | undefined {
+  getLog(sessionId: string, since = 0, epoch?: string): LogReadResult | undefined {
     const record = this.sessions.get(sessionId);
     if (record === undefined) return undefined;
-    return record.log.filter(entry => entry.seq > since);
+    return this.logStreamFor(sessionId).read(since, epoch === '' ? undefined : epoch);
   }
 
   /**
@@ -441,6 +426,8 @@ export class SessionSupervisor {
       if (session !== undefined) await session.close({ stopRemote });
     }));
     this.sessions.clear();
+    // 日志流随 plugin 实例一起丢弃：重建后的新流有新 epoch，客户端游标据此 reset
+    this.logStreams.clear();
   }
 
   /**
@@ -615,18 +602,29 @@ export class SessionSupervisor {
   }
 
   /**
-   * 追加一条日志（有界环形：超限丢最旧）。
+   * 取会话的日志流；首次访问时创建（新流 = 新 epoch）。
+   *
+   * @param sessionId - 会话 id
+   * @returns 该 sessionId 的日志流（跨 record 重建复用）
+   */
+  private logStreamFor(sessionId: string): SessionLogStore {
+    let stream = this.logStreams.get(sessionId);
+    if (stream === undefined) {
+      stream = new SessionLogStore();
+      this.logStreams.set(sessionId, stream);
+    }
+    return stream;
+  }
+
+  /**
+   * 追加一条日志（写入该 sessionId 的日志流；有界环形由 SessionLogStore 维护）。
    *
    * @param record - 登记项
    * @param kind - 类别
    * @param text - 内容（不得含密码/令牌）
    */
   private push(record: SupervisedSession, kind: LogKind, text: string): void {
-    record.seq += 1;
-    record.log.push({ seq: record.seq, ts: new Date().toISOString(), kind, text });
-    if (record.log.length > MAX_LOG_ENTRIES) {
-      record.log.splice(0, record.log.length - MAX_LOG_ENTRIES);
-    }
+    this.logStreamFor(record.sessionId).append(kind, text);
   }
 
   /**
@@ -655,7 +653,7 @@ export class SessionSupervisor {
         }
         : {}),
       startedAt: record.startedAt,
-      logTail: record.log.slice(-LOG_TAIL_SIZE),
+      logTail: this.logStreams.get(record.sessionId)?.tail(LOG_TAIL_SIZE) ?? [],
     };
   }
 
@@ -674,7 +672,13 @@ export class SessionSupervisor {
         }
         return this.manageSnapshot(target);
       },
-      log: (sessionId, since) => this.getLog(sessionId, since) ?? [],
+      log: (sessionId, since, epoch) => {
+        const result = this.getLog(sessionId, since, epoch);
+        if (result === undefined) {
+          throw new SupervisorError('not_found', `没有会话 ${sessionId}`);
+        }
+        return result;
+      },
       meta: () => ({
         sessionId: record.sessionId,
         ...(record.managerUrl !== undefined ? { managerUrl: record.managerUrl } : {}),

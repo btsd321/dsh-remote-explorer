@@ -10,6 +10,7 @@ import * as React from 'react';
 import type { LogEntry } from '../plugin/supervisor.js';
 import { fetchSessionLog, fetchSessions, messageOf, type PanelSession } from './api.js';
 import { SESSIONS_POLL_MS, LOG_POLL_MS, HANDOFF_COUNTDOWN_SECONDS } from './constants.js';
+import { applyLogDelta, EMPTY_LOG_CURSOR, type LogCursorState } from './log-cursor.js';
 
 /** Hook 选项：面板注入的回调，替代内部的窗口交接逻辑 */
 export interface UseSessionPollingOptions {
@@ -61,7 +62,7 @@ export function useSessionPolling(options: UseSessionPollingOptions): UseSession
   const [loadError, setLoadError] = React.useState('');
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [log, setLog] = React.useState<LogEntry[]>([]);
-  const lastSeq = React.useRef(0);
+  const cursorRef = React.useRef<LogCursorState>(EMPTY_LOG_CURSOR);
 
   // ---- 窗口形态交接 ----
   const pendingNav = React.useRef<{ sessionId: string; mode: 'current' | 'new' | 'window' } | null>(null);
@@ -119,20 +120,22 @@ export function useSessionPolling(options: UseSessionPollingOptions): UseSession
     return () => { clearTimeout(timer); };
   }, [countdown]);
 
-  // 选中会话的日志增量轮询（1.5s，?since=seq 追加）
+  // 选中会话的日志增量轮询（1.5s，?since=seq&epoch=代际 追加；reset 时整表替换）
   React.useEffect(() => {
-    if (selectedId === null) { setLog([]); lastSeq.current = 0; return; }
+    if (selectedId === null) { setLog([]); cursorRef.current = EMPTY_LOG_CURSOR; return; }
     let stopped = false;
-    lastSeq.current = 0;
+    // 新订阅（换 selectedId）从空游标开始；同 id 的 record 重建由 reset/epoch 处理
+    cursorRef.current = EMPTY_LOG_CURSOR;
     setLog([]);
     const tick = async (): Promise<void> => {
       try {
-        const result = await fetchSessionLog(selectedId, lastSeq.current);
+        const current = cursorRef.current;
+        const result = await fetchSessionLog(selectedId, current.lastSeq, current.epoch ?? undefined);
         if (stopped) return;
-        if (result.log.length > 0) {
-          lastSeq.current = result.log[result.log.length - 1]?.seq ?? lastSeq.current;
-          setLog(previous => [...previous, ...result.log]);
-        }
+        const next = applyLogDelta(cursorRef.current, result);
+        if (next === cursorRef.current) return;
+        cursorRef.current = next;
+        setLog(next.log);
       } catch { /* 会话可能刚被移除；下一轮列表刷新会纠正选中态 */ }
     };
     void tick();

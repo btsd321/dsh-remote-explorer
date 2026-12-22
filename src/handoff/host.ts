@@ -113,7 +113,12 @@ function buildRoutes(): RouteDef[] {
       if (id === null || id === '') return json({ code: 'bad_usage', message: '缺少 id 参数' }, 400);
       query.set('id', id);
     }
-    if (op === 'log') query.set('since', params.get('since') ?? '0');
+    if (op === 'log') {
+      query.set('since', params.get('since') ?? '0');
+      // 游标代际随转发透传：本机据此判断是否需要 reset（缺省 = 旧 bundle 的兼容路径）
+      const epoch = params.get('epoch');
+      if (epoch !== null && epoch !== '') query.set('epoch', epoch);
+    }
     return callManage(op, query);
   };
   return [

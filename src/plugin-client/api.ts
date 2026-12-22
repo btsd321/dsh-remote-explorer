@@ -93,18 +93,37 @@ export async function fetchSessions(): Promise<PanelSession[]> {
 }
 
 /**
+ * 增量日志响应：/session 的日志部分（游标代际契约见 src/plugin/session-log.ts）。
+ */
+export interface SessionLogResponse {
+  /** 会话快照；会话已断开/仅剩日志时缺失 */
+  session?: PanelSession;
+  /** 本轮日志：reset=true 时是当前保留的全部条目，否则是 since 之后的增量 */
+  log: LogEntry[];
+  /** 日志流代际；缺省 = 旧宿主（按 since 增量读的兼容路径） */
+  epoch?: string;
+  /** true = 全量快照（代际变化 / since 落在保留窗口之前），调用方应整表替换本地日志 */
+  reset?: boolean;
+  /** true = since 之前的日志已被环形缓冲裁剪丢失 */
+  truncated?: boolean;
+}
+
+/**
  * 拉单会话详情与增量日志。
  *
  * @param sessionId - 会话 id
  * @param since - 已收到的最大日志 seq（返回其后的增量）
+ * @param epoch - 已持有的日志流代际；缺省（首次/旧宿主）不带
  * @returns 详情与日志；会话已消失时 session 为 undefined
  */
 export async function fetchSessionLog(
   sessionId: string,
   since: number,
-): Promise<{ session?: PanelSession; log: LogEntry[] }> {
+  epoch?: string,
+): Promise<SessionLogResponse> {
   const params = new URLSearchParams({ id: sessionId, since: String(since) });
-  return request<{ session?: PanelSession; log: LogEntry[] }>(`/session?${params.toString()}`);
+  if (epoch !== undefined && epoch !== '') params.set('epoch', epoch);
+  return request<SessionLogResponse>(`/session?${params.toString()}`);
 }
 
 /** WSL 发行版摘要（宿主半从 wsl --list --verbose 解析） */
