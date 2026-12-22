@@ -113,7 +113,12 @@ function buildRoutes(): RouteDef[] {
       if (id === null || id === '') return json({ code: 'bad_usage', message: '缺少 id 参数' }, 400);
       query.set('id', id);
     }
-    if (op === 'log') query.set('since', params.get('since') ?? '0');
+    if (op === 'log') {
+      query.set('since', params.get('since') ?? '0');
+      // 游标代际随转发透传：本机据此判断是否需要 reset（缺省 = 旧 bundle 的兼容路径）
+      const epoch = params.get('epoch');
+      if (epoch !== null && epoch !== '') query.set('epoch', epoch);
+    }
     return callManage(op, query);
   };
   return [
@@ -127,7 +132,7 @@ function buildRoutes(): RouteDef[] {
  * 经反向隧道回调本机管理路由并透传 JSON 响应。
  *
  * @param op - 管理操作名
- * @param query - 查询参数（id/since）
+ * @param query - 查询参数（id / since / epoch；epoch 仅 log 操作携带）
  * @returns 本机响应原样透传；材料缺失 503、本机不可达 502
  */
 async function callManage(op: string, query: URLSearchParams): Promise<Response> {

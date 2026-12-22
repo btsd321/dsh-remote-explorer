@@ -471,6 +471,10 @@ export class RemoteSession {
         await wait(backoffDelay(attempt, this.reconnectConfig));
         await this.reconnectOnce();
         this.apply({ type: 'reconnect-ok' });
+        this.reconnectLog(
+          'info',
+          `重连成功（第 ${attempt} 次尝试），本机端口 127.0.0.1:${this.forward.localPort} 不变`,
+        );
         this.register();
         this.startHeartbeat();
         return;
@@ -534,6 +538,7 @@ export class RemoteSession {
       );
       if (existing) {
         this.process = existing;
+        this.reconnectLog('info', `远端 dsh 仍在运行（pid ${existing.pid}），复用连接`);
       } else {
         // 远端进程确实没了，重新启动。引导结果仍有效（安装未变），不必重跑引导。
         // 凭据材料保持不变（落盘的令牌与反向端口），占位凭据继续生效
@@ -560,6 +565,10 @@ export class RemoteSession {
           },
           port, this.credential,
         );
+        this.reconnectLog(
+          'info',
+          `远端 dsh 未在运行，已重新启动（pid ${this.process.pid}，远端端口 ${this.process.port}）`,
+        );
       }
 
       // 重挂反向转发：旧句柄随旧传输失效，代理实例不动。
@@ -568,8 +577,10 @@ export class RemoteSession {
       await this.detachReverseForward();
       if (this.credential) {
         if (this.reverseListener !== undefined) {
-          // 重连是后台行为：不报阶段进度，自检结果只进运行日志
-          await checkWslReverseLink(next, this.credential, {});
+          // 重连是后台行为：不报 [开始]/[完成] 阶段进度；自检失败的告警经明细回调进面板日志
+          await checkWslReverseLink(next, this.credential, {
+            onStageSkip: (reason) => { this.reconnectLog('warn', reason); },
+          });
         } else {
           this.reverseHandle = await attachReverseForward(next, this.credential, this.options);
         }
@@ -636,6 +647,16 @@ export class RemoteSession {
     if (next === this.state) return;
     this.state = next;
     this.options.onStateChange?.(next, describeState(next));
+  }
+
+  /**
+   * 上报一条自动重连尝试结果明细（可选回调；插件形态接进面板日志缓冲）。
+   *
+   * @param level - 级别（info/warn/error）
+   * @param text - 中文内容（不得含密码/令牌）
+   */
+  private reconnectLog(level: 'info' | 'warn', text: string): void {
+    this.options.onReconnectLog?.(level, text);
   }
 }
 

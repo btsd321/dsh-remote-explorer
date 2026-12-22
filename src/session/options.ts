@@ -72,6 +72,16 @@ export interface OpenSessionOptions {
   /** 状态变化回调 */
   onStateChange?: (state: SessionState, description: string) => void;
   /**
+   * 自动重连的尝试结果明细回调（插件形态接进面板日志缓冲，CLI 接终端输出）。
+   *
+   * 只在心跳丢失触发的自动重连期间调用：复用/重启远端 dsh 的结论、重连成功
+   * 汇总、WSL 反向链路自检告警等**结果行**；不是逐阶段的 [开始]/[完成] 进度
+   * （重连是后台行为，不重复播报首次连接的阶段进度）。失败原因随
+   * onStateChange 的 reconnect-failed 描述一起给出（带 lastError，不在本回调重复）。
+   * level 只有 info/warn：失败行走 onStateChange 的 state 级日志。
+   */
+  onReconnectLog?: (level: 'info' | 'warn', text: string) => void;
+  /**
    * 私钥文件路径覆盖（--private-key）：优先于 config 的 IdentityFile，
    * 只作用于目标主机；跨重连持续生效
    */
