@@ -58,9 +58,11 @@ export interface ManageHandlers {
   /**
    * 自 since 之后的增量日志与游标代际信息。
    *
-   * 返回 {@link LogReadResult} 同形状（`{ epoch, log, reset, truncated }`）：
-   * epoch 对不上或 since 落在保留窗口之前时 reset=true、log 为当前全部保留日志，
-   * 调用方应整表替换；epoch 缺省按当前代际增量读（旧远端 bundle 兼容路径）。
+   * 返回 src/plugin/session-log.ts 的 LogReadResult 同形状
+   * （`{ epoch, log, reset, truncated }`）：epoch 对不上或 since 落在保留窗口
+   * 之前时 reset=true、log 为当前全部保留日志，调用方应整表替换；epoch 缺省
+   * 按当前代际增量读（旧远端 bundle 兼容路径）。
+   * 无此会话时抛监督器错误（代理侧转 404 JSON），与 state 一致。
    */
   log(sessionId: string, since: number, epoch?: string): unknown;
   /** 交接元信息：managerUrl / protocolVersion / packageVersion */

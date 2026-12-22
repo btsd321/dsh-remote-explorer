@@ -116,6 +116,11 @@ export class SessionLogStore {
     if (epoch !== undefined && epoch !== this.epoch) {
       return { epoch: this.epoch, log: this.entries.slice(), reset: true, truncated: false };
     }
+    // 旧客户端（缺省 epoch）可能携带上一代日志流的 since：游标比当前 seq 还大时
+    // 不能返回空增量（会永远追不上）——按代际失效返回全量快照让其重新同步
+    if (since > this.seq) {
+      return { epoch: this.epoch, log: this.entries.slice(), reset: true, truncated: false };
+    }
     const oldest = this.entries[0];
     // since 早于最早保留条目的前一条 → 中间有日志已被环形缓冲裁掉
     if (oldest !== undefined && since < oldest.seq - 1) {

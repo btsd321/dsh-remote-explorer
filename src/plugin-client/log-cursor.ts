@@ -31,14 +31,19 @@ export const EMPTY_LOG_CURSOR: LogCursorState = { epoch: null, lastSeq: 0, log: 
  */
 export function applyLogDelta(state: LogCursorState, response: SessionLogResponse): LogCursorState {
   const nextEpoch = response.epoch ?? state.epoch;
-  // 代际变化（含首次拿到 epoch：null → 'xxx'）或服务端显式 reset → 整表替换
+  // 显式 reset，或已在某代际内收到另一个 epoch → 整表替换。
+  // state.epoch === null 是「新订阅」或「刚从旧宿主升级」：旧宿主不带 epoch
+  // 时可能已经累积了 lastSeq>0 的日志，此刻首次拿到 epoch 只能采纳代际，
+  // 服务端按 since 返回的仍是增量，不能当全量替换（会丢已累积的前段）。
   const reset = response.reset === true
-    || (response.epoch !== undefined && response.epoch !== state.epoch);
+    || (response.epoch !== undefined && state.epoch !== null && response.epoch !== state.epoch);
   if (reset) {
     const lastSeq = response.log[response.log.length - 1]?.seq ?? 0;
     return { epoch: nextEpoch, lastSeq, log: response.log };
   }
-  if (response.log.length === 0) return state;
+  if (response.log.length === 0) {
+    return nextEpoch === state.epoch ? state : { ...state, epoch: nextEpoch };
+  }
   const lastSeq = response.log[response.log.length - 1]?.seq ?? state.lastSeq;
   return { epoch: nextEpoch, lastSeq, log: [...state.log, ...response.log] };
 }

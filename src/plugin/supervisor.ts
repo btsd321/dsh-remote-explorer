@@ -280,7 +280,14 @@ export class SessionSupervisor {
     // 2. 去重：同会话正在连接或已连接时拒绝（复用既有会话请加 forceRestart
     //    前先断开，或直接打开已有会话的 url）
     const existing = this.sessions.get(sessionId);
-    if (existing !== undefined && (existing.connecting || existing.session !== undefined)) {
+    // 重连耗尽的终结态仍可能持有已死的 RemoteSession（心跳已停、传输已断）：
+    // 不能按「运行中」拒绝——允许直接发起新连接；旧会话按 normal close 路径
+    // 先收尾（与用户手动「断开」再连接一致），再打开新会话（见下方 step 3）。
+    const staleSession = existing !== undefined && existing.state.tag === 'reconnect-exhausted'
+      ? existing.session
+      : undefined;
+    if (existing !== undefined && (existing.connecting || existing.session !== undefined)
+      && staleSession === undefined) {
       throw new SupervisorError(
         'already_active',
         `会话 ${request.hostAlias}:${remoteCwd || '~'} 已在${existing.connecting ? '连接中' : '运行中'}（${sessionId.slice(0, 12)}…）`,
@@ -304,8 +311,39 @@ export class SessionSupervisor {
     this.sessions.set(sessionId, record);
     // 日志流按 sessionId 复用（logStreams 不随 record 替换）——重连后续写同一 seq 空间
     this.push(record, 'info', `发起连接 ${request.hostAlias} → ${remoteCwd || '远端家目录'}`);
-    void this.runOpen(record, request);
+    if (staleSession === undefined) {
+      void this.runOpen(record, request);
+    } else {
+      void this.reopenAfterStaleSession(record, request, staleSession);
+    }
     return this.snapshotOf(record);
+  }
+
+  /**
+   * 重连耗尽的终结会话后再次连接：先等旧 RemoteSession 按正常关闭路径收尾
+   * （释放本机监听/代理/传输），再走常规 runOpen。
+   *
+   * 必须先等旧会话关闭完再 runOpen：旧 close 里的 removeSession 会按
+   * (sessionId, pid) 删会话表行，若与新会话注册交错会删掉新行；固定 localPort
+   * / WSL reversePort 也只有在旧监听释放之后才能绑定。旧会话关闭触发的
+   * onStateChange 会把「已断开」写进同一 sessionId 的日志流——这是真实经过。
+   *
+   * @param record - 新登记项
+   * @param request - 连接请求
+   * @param previous - 上一个（重连耗尽）的 RemoteSession
+   */
+  private async reopenAfterStaleSession(
+    record: SupervisedSession,
+    request: ConnectRequest,
+    previous: RemoteSession,
+  ): Promise<void> {
+    try {
+      await previous.close({ stopRemote: false });
+    } catch (error) {
+      // 旧会话收尾失败不阻断新连接：其资源可能已随断链失效，尽力而为后继续
+      this.push(record, 'warn', `关闭上一个已终结的会话失败：${toErrorMessage(error)}`);
+    }
+    await this.runOpen(record, request);
   }
 
   /**
@@ -553,10 +591,6 @@ export class SessionSupervisor {
         onStateChange: (state, description) => {
           record.state = state;
           this.push(record, 'state', description);
-          // 重连耗尽：RemoteSession 已静默收尾（释放本机监听/代理等），这里不再持
-          // 旧 session 引用——否则 startConnect 的去重会把终结态当「运行中」拒绝，
-          // 快照也会继续带失效的 url/端口
-          if (state.tag === 'reconnect-exhausted') record.session = undefined;
         },
         // 自动重连尝试的明细结果行（复用/重启远端、成功汇总、WSL 自检告警）
         onReconnectLog: (level, text) => { this.push(record, level, text); },

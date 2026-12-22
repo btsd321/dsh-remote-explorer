@@ -76,6 +76,16 @@ describe('SessionLogStore 增量游标契约', () => {
     assert.equal(result.log[0]?.seq, 6);
   });
 
+  it('旧客户端 since 比当前最大 seq 还大 → reset 全量（不能返回永远追不上的空增量）', () => {
+    const store = new SessionLogStore('epoch-1');
+    store.append('info', 'a');
+    store.append('info', 'b');
+    const result = store.read(10);
+    assert.equal(result.reset, true);
+    assert.equal(result.truncated, false);
+    assert.deepEqual(result.log.map(entry => entry.seq), [1, 2]);
+  });
+
   it('环形缓冲上限：超出丢最旧，保持最近 MAX_LOG_ENTRIES 条', () => {
     const store = new SessionLogStore('epoch-1');
     for (let i = 0; i < MAX_LOG_ENTRIES + 3; i += 1) store.append('info', `line-${i}`);
