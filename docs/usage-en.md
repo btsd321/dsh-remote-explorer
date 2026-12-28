@@ -168,7 +168,7 @@ pnpm exec tsx src/cli/bin.ts provision <alias> --cwd //home/user
 
 **Why provision separately:** Provisioning is the slowest and most failure-prone step (~75 seconds for a fresh install). Separating it allows independent retry and diagnosis.
 
-**Version management:** Node is version-isolated under `~/.dsh-remote-explorer/btsd321/node/v24.21.0/`, with multiple versions coexisting — upgrading never overwrites in place, which avoids "Text file busy" errors when a running process holds files open. dsh is the opposite: a single install point at `~/.dsh-remote-explorer/btsd321/node_modules/`, upgraded in place when the version differs (npm installs the new version over the old).
+**Version management:** Node is version-isolated under `~/.dsh-remote-explorer/btsd321/node/v24.22.3/`, with multiple versions coexisting — upgrading never overwrites in place, which avoids "Text file busy" errors when a running process holds files open. dsh is the opposite: a single install point at `~/.dsh-remote-explorer/btsd321/node_modules/`, upgraded in place when the version differs (npm installs the new version over the old).
 
 **Machine-level vs session-private:** Resources under the remote root fall into two classes:
 
@@ -520,7 +520,7 @@ Since 0.6.0 this tool is also a valid dsh plugin package: installed into a local
 
 ### Installation
 
-Prerequisites: a local dsh (`@deepseek-ai/dsh` ≥ 0.1.5-rc.2) and **pnpm on PATH** (the `dsh plugin` command forwards to pnpm verbatim; exit 127 when missing).
+Prerequisites: a compatible local dsh (`@deepseek-ai/dsh` `^0.4.0-rc.1`) and **pnpm on PATH** (the `dsh plugin` command forwards to pnpm verbatim; exit 127 when missing).
 
 ```bash
 # From npm (installs into the web profile and auto-activates)

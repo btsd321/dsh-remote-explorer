@@ -7,8 +7,8 @@
  * 版本策略（决策 10）：默认安装 Node 24 LTS（Krypton）的最新稳定版，
  * 不再 pin 具体版本号。P0 实测 v22.23.2 在 aarch64 上起进程
  * 崩溃率 35%（V8 初始化 isolate 随机失败，报 OOM 但机器内存充足），
- * 而 v24.11.1 在同一台机器上 0/60 失败。dsh 的 engines 是
- * `^22.19.0 || >=24.0.0`，v24 在范围内。默认跟随 Node 24 LTS（Krypton）
+ * 而 v24.11.1 在同一台机器上 0/60 失败。当前 dsh 的 engines 是
+ * `^24.22.3 || >=26.13.1`，v24 在范围内。默认跟随 Node 24 LTS（Krypton）
  * 的最新稳定版——具体版本号由引导期解析发行站得到（见
  * node-version-fetch.ts 的 {@link fetchLatestNodeStableVersion}），
  * 解析失败或严格离线时回退到 {@link DEFAULT_NODE_VERSION} 兜底。
@@ -38,7 +38,7 @@ const log = createLogger('node-installer');
  * 这里保留一个具体版本仅作降级——严格离线无法查询发行站，直接用固定版本；
  * 在线解析失败时也用它兜底。用户可用 `--node-version` 覆盖。
  */
-export const DEFAULT_NODE_VERSION = 'v24.21.0';
+export const DEFAULT_NODE_VERSION = 'v24.22.3';
 
 /** 下载 tarball 的超时（毫秒）。P0 实测 29M 用了 2.9s，给足余量应对慢链路 */
 const DOWNLOAD_TIMEOUT_MS = 600_000;

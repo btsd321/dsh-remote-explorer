@@ -165,7 +165,7 @@ pnpm exec tsx src/cli/bin.ts provision <别名> --cwd //home/user
 
 **为什么单独成命令：** 引导是最慢也最容易失败的一步（全新安装约 75 秒）。独立出来便于单独重试与诊断。
 
-**版本管理：** Node 按版本隔离装在 `~/.dsh-remote-explorer/btsd321/node/v24.21.0/`，多版本并存，升级从不原地覆盖——这避免了"运行中进程占着文件，写入报 Text file busy"的故障。dsh 相反：装在 `~/.dsh-remote-explorer/btsd321/node_modules/` 的单一安装点，版本不一致就原地升级（npm install 新版本覆盖）。
+**版本管理：** Node 按版本隔离装在 `~/.dsh-remote-explorer/btsd321/node/v24.22.3/`，多版本并存，升级从不原地覆盖——这避免了"运行中进程占着文件，写入报 Text file busy"的故障。dsh 相反：装在 `~/.dsh-remote-explorer/btsd321/node_modules/` 的单一安装点，版本不一致就原地升级（npm install 新版本覆盖）。
 
 **机器级共享 vs 会话私有：** 远端根目录下的资源分两类——
 
@@ -516,7 +516,7 @@ networkingMode=mirrored
 
 ### 安装
 
-前置条件：本机已有 dsh（`@deepseek-ai/dsh` ≥ 0.1.5-rc.2），且 **PATH 上有 pnpm**（`dsh plugin` 命令是对 pnpm 的原样转发，缺失时报 exit 127）。
+前置条件：本机已有兼容的 dsh（`@deepseek-ai/dsh` `^0.4.0-rc.1`），且 **PATH 上有 pnpm**（`dsh plugin` 命令是对 pnpm 的原样转发，缺失时报 exit 127）。
 
 ```bash
 # 从 npm 安装（装进 web profile 并自动激活）

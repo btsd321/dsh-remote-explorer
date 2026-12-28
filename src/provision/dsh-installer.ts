@@ -313,6 +313,40 @@ export function parseSemver(candidate: string): SemverParts | undefined {
 }
 
 /**
+ * 判断已解析的 Node 版本是否满足当前 dsh engines `^24.22.3 || >=26.13.1`：
+ * 24.22.3+（同一 major 线内）与 26.13.1+ 兼容，22/23/25 整条线以及任何
+ * 预发布版本都不在范围内。
+ *
+ * @param parts - 已解析的 semver 结构（不带 v 前缀）
+ * @returns 满足 dsh engines 范围返回 true
+ */
+export function meetsDshNodeEngines(parts: SemverParts): boolean {
+  // 官方 engines 范围未包含任何预发布版本，下游安装器实际执行的 semver 匹配
+  // 也不会接受它们。
+  if (parts.prerelease.length > 0) return false;
+  // ^24.22.3：24 系从 24.22.3 起兼容
+  if (parts.major === 24) {
+    return parts.minor > 22 || (parts.minor === 22 && parts.patch >= 3);
+  }
+  // >=26.13.1：26.13.1 起以及更高 major 兼容
+  if (parts.major === 26) {
+    return parts.minor > 13 || (parts.minor === 13 && parts.patch >= 1);
+  }
+  return parts.major > 26;
+}
+
+/**
+ * 判断带或不带 `v` 前缀的 Node 版本是否满足当前 dsh engines 要求。
+ *
+ * @param version - Node 版本号（如 `v24.22.3`）
+ * @returns 满足 `^24.22.3 || >=26.13.1` 返回 true
+ */
+export function isDshCompatibleNodeVersion(version: string): boolean {
+  const parsed = parseSemver(version.replace(/^v/, '').trim());
+  return parsed !== undefined && meetsDshNodeEngines(parsed);
+}
+
+/**
  * 比较两个预发布标识符（semver 规范第 11 条）。
  *
  * - 纯数字标识符数值比较（`rc.10` > `rc.2`，不走字典序）
