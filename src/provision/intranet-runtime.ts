@@ -23,7 +23,7 @@ import { RemoteError } from '../util/errors.js';
 import { createLogger } from '../util/logger.js';
 import { quote } from '../util/shell-quote.js';
 import { writeRemoteTextFile } from '../transport/write-text.js';
-import { parseSemver } from './dsh-installer.js';
+import { DSH_NODE_ENGINES_RANGE, isDshCompatibleNodeVersion } from './dsh-installer.js';
 import { assertNodeStable, checkNodeStability } from './probe.js';
 import { SESSION_PROFILE_NAME } from './profile-writer.js';
 import type { NodeInstallResult } from './node-installer.js';
@@ -166,20 +166,15 @@ export function validateNodePath(raw: string): string | undefined {
 /**
  * 判断 Node 版本是否满足 dsh 引擎要求。
  *
- * dsh 的 engines 为 `^22.19.0 || >=24.0.0`；v22 在部分 aarch64 机器上有已知
- * 不稳定问题（见 lessons 第 9 条），但 x64 上的 v22.19+ 仍是官方支持范围，
- * 因此这里按引擎要求接受，稳定性由后续自检兜底。
+ * 当前 dsh 的 engines 为 `^24.22.3 || >=26.13.1`；Node 22/23/25 与
+ * 24.22.2 及以下都不在官方支持范围内，existing 模式要提前拒绝，稳定性由
+ * 后续自检兜底。
  *
  * @param version - 带或不带 v 前缀的版本
  * @returns 是否满足
  */
 export function nodeVersionAccepted(version: string): boolean {
-  const parsed = parseSemver(version.replace(/^v/, '').trim());
-  if (parsed === undefined) return false;
-  if (parsed.major === 22) {
-    return parsed.minor >= 19;
-  }
-  return parsed.major >= 24;
+  return isDshCompatibleNodeVersion(version);
 }
 
 /**
@@ -258,7 +253,7 @@ export async function inspectExistingNode(
     throw new RemoteError(
       'EXEC_FAILED',
       `主机 ${transport.hostAlias} 的现有 Node ${nodeVersion || '(无输出)'} 不满足 dsh 要求`
-        + '（需要 ^22.19.0 或 >=24.0.0）；请升级 Node 或换用其他版本',
+        + `（需要 ${DSH_NODE_ENGINES_RANGE}）；请升级 Node 或换用其他版本`,
       { hostAlias: transport.hostAlias },
     );
   }
