@@ -312,6 +312,62 @@ export function parseSemver(candidate: string): SemverParts | undefined {
   };
 }
 
+/** Node 24 分支的 dsh 兼容下界 major */
+const DSH_NODE24_MAJOR = 24;
+/** Node 24 分支的 dsh 兼容下界 minor */
+const DSH_NODE24_MIN_MINOR = 22;
+/** Node 24 分支的 dsh 兼容下界 patch */
+const DSH_NODE24_MIN_PATCH = 3;
+/** Node 26 分支的 dsh 兼容下界 major */
+const DSH_NODE26_MAJOR = 26;
+/** Node 26 分支的 dsh 兼容下界 minor */
+const DSH_NODE26_MIN_MINOR = 13;
+/** Node 26 分支的 dsh 兼容下界 patch */
+const DSH_NODE26_MIN_PATCH = 1;
+
+/**
+ * 当前 dsh 官方 engines.node 范围，供版本判定与用户提示共用，避免两处漂移。
+ */
+export const DSH_NODE_ENGINES_RANGE =
+  `^${DSH_NODE24_MAJOR}.${DSH_NODE24_MIN_MINOR}.${DSH_NODE24_MIN_PATCH}`
+  + ` || >=${DSH_NODE26_MAJOR}.${DSH_NODE26_MIN_MINOR}.${DSH_NODE26_MIN_PATCH}`;
+
+/**
+ * 判断已解析的 Node 版本是否满足当前 dsh engines（{@link DSH_NODE_ENGINES_RANGE}）：
+ * 24.22.3+（同一 major 线内）与 26.13.1+ 兼容，22/23/25 整条线以及任何
+ * 预发布版本都不在范围内。
+ *
+ * @param parts - 已解析的 semver 结构（不带 v 前缀）
+ * @returns 满足 dsh engines 范围返回 true
+ */
+export function meetsDshNodeEngines(parts: SemverParts): boolean {
+  // 官方 engines 范围未包含任何预发布版本，下游安装器实际执行的 semver 匹配
+  // 也不会接受它们。
+  if (parts.prerelease.length > 0) return false;
+  // 24 系从下界起兼容（同一 major 线内）
+  if (parts.major === DSH_NODE24_MAJOR) {
+    return parts.minor > DSH_NODE24_MIN_MINOR
+      || (parts.minor === DSH_NODE24_MIN_MINOR && parts.patch >= DSH_NODE24_MIN_PATCH);
+  }
+  // 26 系从下界起以及更高 major 兼容
+  if (parts.major === DSH_NODE26_MAJOR) {
+    return parts.minor > DSH_NODE26_MIN_MINOR
+      || (parts.minor === DSH_NODE26_MIN_MINOR && parts.patch >= DSH_NODE26_MIN_PATCH);
+  }
+  return parts.major > DSH_NODE26_MAJOR;
+}
+
+/**
+ * 判断带或不带 `v` 前缀的 Node 版本是否满足当前 dsh engines 要求。
+ *
+ * @param version - Node 版本号（如 `v24.22.3`）
+ * @returns 满足 {@link DSH_NODE_ENGINES_RANGE} 返回 true
+ */
+export function isDshCompatibleNodeVersion(version: string): boolean {
+  const parsed = parseSemver(version.replace(/^v/, '').trim());
+  return parsed !== undefined && meetsDshNodeEngines(parsed);
+}
+
 /**
  * 比较两个预发布标识符（semver 规范第 11 条）。
  *

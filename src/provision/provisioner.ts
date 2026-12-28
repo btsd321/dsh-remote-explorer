@@ -113,10 +113,10 @@ export interface ProvisionResult {
  * 无稳定版时取最新 rc（dist-tag `latest` 实测滞后，见 dsh-installer 文件头
  * 与 lessons 6c），仅在解析失败（离线、registry 抖动）时落到这里。取值需
  * 随目标版本（当前应为已发布的最新 rc）的前进手动抬高，保证兜底不至于过旧——
- * 且**不得低于 package.json 的 peer 下限**（当前 `>=0.2.2-rc.2`），否则离线
+ * 且**不得低于 package.json 的 engines.dsh 下限**（当前 `>=0.2.2-rc.2`），否则离线
  * 兜底装出来的宿主根本挂不上本插件。
  */
-export const DEFAULT_DSH_VERSION = '0.2.2-rc.5';
+export const DEFAULT_DSH_VERSION = '0.4.0-rc.1';
 
 /** 看起来像 dist-tag 而非版本号的判据：不以数字开头 */
 const TAG_PATTERN = /^[a-z]/i;

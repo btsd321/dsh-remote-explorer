@@ -22,6 +22,7 @@ import assert from 'node:assert/strict';
 import {
   buildDshCleanCommand,
   ensureDsh,
+  isDshCompatibleNodeVersion,
   maxPublishedVersion,
   selectDefaultDshVersion,
   selectDshCandidates,
@@ -29,6 +30,27 @@ import {
 import { createRemotePaths } from '../../src/provision/remote-paths.js';
 import type { RemoteContext } from '../../src/provision/remote-context.js';
 import type { RemoteTransport } from '../../src/transport/types.js';
+
+describe('isDshCompatibleNodeVersion', () => {
+  it('接受 ^24.22.3 与 >=26.13.1，拒绝缺口版本和旧版本', () => {
+    for (const version of ['v24.22.3', 'v24.23.0', 'v26.13.1', 'v26.14.0', 'v27.0.0']) {
+      assert.equal(isDshCompatibleNodeVersion(version), true, version);
+    }
+    for (const version of [
+      'v24.22.2',
+      'v24.21.0',
+      'v24.22.3-rc.1',
+      'v23.9.0',
+      'v25.0.0',
+      'v26.13.0',
+      'v26.13.1-rc.1',
+      'v22.19.0',
+      'invalid',
+    ]) {
+      assert.equal(isDshCompatibleNodeVersion(version), false, version);
+    }
+  });
+});
 
 // ─── maxPublishedVersion ─────────────────────────────────────────────────
 

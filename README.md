@@ -11,7 +11,7 @@ Inspired by VS Code Remote-SSH, Zed, and JetBrains Gateway — **code and sessio
 - **Local (client)**: Windows / Linux / macOS. Node.js v20.19+ or v22+ and pnpm 11+ are only needed for the **source-run** mode (pnpm is the default dev package manager, pinned via `packageManager`); release packages bundle their own Node runtime.
 - **Remote host**: Linux or macOS (POSIX); aarch64 (arm64) and x86_64 both work. No Node preinstalled required — the tool installs and self-checks it.
 - **WSL (Windows Subsystem for Linux)**: On Windows, WSL2 distributions are supported as remote targets. dsh is auto-installed inside WSL, tunneled via localhost forwarding — no SSH setup needed. Switch to the **WSL** tab in the panel to use; the tab appears only when the dsh **host** runs on Windows (a Windows browser pointed at a Linux host does not show it). The reverse channel — shared by the remote-window handoff and the LLM credential proxy — supports both WSL2 networking modes (NAT binds the default-route gateway address alongside the loopback; mirrored rides the shared loopback), with automatic networking-mode detection and a reverse-link self-check after attach.
-- **dsh version**: the plugin half needs dsh **0.2.2-rc.2 or newer**; verified against 0.2.2-rc.5 and 0.2.3-alpha.4. Panel styles are rendered by the plugin itself (a React `<style>` element), so they do not depend on any newer host-styling channel.
+- **dsh version**: the plugin half requires dsh **0.2.2-rc.2 or newer** with no upper bound, and is verified against **0.4.0-rc.1**. Panel styles are rendered by the plugin itself (a React `<style>` element), so they do not depend on any newer host-styling channel.
 - **SSH authentication**: private key (`IdentityFile`, recommended); with no key configured, an interactive terminal prompts for a password (no echo); `--password` also works (leaks via process list / shell history — the CLI warns).
 - Hosts come from `Host` entries in `~/.ssh/config`, or ad-hoc `user@host[:port]` (IPv6 must go through the config).
 
@@ -313,7 +313,7 @@ pnpm exec tsx scripts/package.ts --os linux --arch arm64
 | `--os <os>` | Target OS: `win32` / `linux` / `darwin` (default: current platform) |
 | `--arch <arch>` | Target architecture: `x64` / `arm64` (default: current architecture) |
 | `--all` | Build the full five-platform matrix; ignores `--os` / `--arch` |
-| `--node-version <ver>` | Node version to bundle (default: `v24.21.0`) |
+| `--node-version <ver>` | Node version to bundle (default: `v24.23.0`) |
 | `--mirror <mirror>` | Node download source: `npmmirror` (default) / `official` / custom URL prefix |
 | `--out-dir <dir>` | Output directory (default: `dist`) |
 | `--minify` | Minify the bundle (off by default, keeps readable stack traces) |

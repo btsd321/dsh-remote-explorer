@@ -35,13 +35,16 @@ import {
 } from '../../src/provision/install-lock.ts';
 import { provision } from '../../src/provision/provisioner.ts';
 import { createRemotePaths } from '../../src/provision/remote-paths.ts';
+import { RemoteError } from '../../src/util/errors.ts';
 import type { ExecOptions, RemoteTransport } from '../../src/transport/types.ts';
 
 const exec = promisify(execFile);
 const posixOnly = process.platform === 'win32' ? '需要真实 POSIX shell 与符号链接' : false;
 
 /** 创建带 fake node/npm 的隔离 HOME。 */
-async function createFixture(): Promise<{ root: string; home: string; fakeBin: string }> {
+async function createFixture(
+  nodeVersion = 'v24.22.3',
+): Promise<{ root: string; home: string; fakeBin: string }> {
   const root = await mkdtemp(join(tmpdir(), 'intranet-runtime-'));
   const home = join(root, 'home');
   const fakeBin = join(root, 'fake-bin');
@@ -49,7 +52,7 @@ async function createFixture(): Promise<{ root: string; home: string; fakeBin: s
   await mkdir(fakeBin, { recursive: true });
 
   const node = `#!/bin/sh
-if [ "$1" = "-v" ]; then echo v24.21.0; exit 0; fi
+if [ "$1" = "-v" ]; then echo ${nodeVersion}; exit 0; fi
 exit 0
 `;
   const npm = `#!/bin/sh
@@ -155,9 +158,12 @@ test('部署方式/地址/路径纯函数校验', () => {
   assert.equal(isValidDeploymentMode('offline'), true);
   assert.equal(isValidDeploymentMode('bogus'), false);
 
-  assert.equal(nodeVersionAccepted('v24.21.0'), true);
-  assert.equal(nodeVersionAccepted('v22.19.0'), true);
-  assert.equal(nodeVersionAccepted('v22.18.9'), false);
+  assert.equal(nodeVersionAccepted('v24.22.3'), true);
+  assert.equal(nodeVersionAccepted('v24.22.2'), false);
+  assert.equal(nodeVersionAccepted('v26.13.1'), true);
+  assert.equal(nodeVersionAccepted('v26.13.0'), false);
+  assert.equal(nodeVersionAccepted('v25.0.0'), false);
+  assert.equal(nodeVersionAccepted('v22.19.0'), false);
   assert.equal(nodeVersionAccepted('v20.11.0'), false);
   assert.equal(nodeVersionAccepted('not-a-version'), false);
 
@@ -234,7 +240,7 @@ test('existing 模式创建私有 shim，不写系统 Node 目录', { skip: posi
     const paths = createRemotePaths(root);
     const ctx = { transport: makeTransport(root, fakeBin), paths };
     const result = await prepareExistingRuntime(ctx, { nodePath: join(fakeBin, 'node') });
-    assert.equal(result.node.version, 'v24.21.0');
+    assert.equal(result.node.version, 'v24.22.3');
     assert.equal(result.node.binDir, paths.existingRuntimeBinDir);
     assert.equal(await readlink(join(paths.existingRuntimeBinDir, 'node')), join(fakeBin, 'node'));
     assert.equal(await readlink(join(paths.existingRuntimeBinDir, 'npm')), join(fakeBin, 'npm'));
@@ -276,7 +282,7 @@ test('existing 模式完整引导：只访问内网源，不触发公共 Node/re
       npmRegistry: 'https://nexus.example.com/repository/npm/',
     });
     assert.equal(result.deploymentMode, 'existing');
-    assert.equal(result.node.version, 'v24.21.0');
+    assert.equal(result.node.version, 'v24.22.3');
     assert.equal(result.dsh.version, '0.2.0-rc.2');
     const commands = transport.commands.join('\n');
     assert.doesNotMatch(commands, /nodejs\.org|registry\.npmjs\.org|mirrors\./);
@@ -297,7 +303,7 @@ test('existing 探测支持带空格的 Node/npm 路径', { skip: posixOnly }, a
     }
     const transport = makeTransport(fixture.home, bin);
     const result = await inspectExistingNode({ transport, paths: createRemotePaths(fixture.home) }, { nodePath: join(bin, 'node') });
-    assert.equal(result.nodeVersion, 'v24.21.0');
+    assert.equal(result.nodeVersion, 'v24.22.3');
     assert.equal(result.npmVersion, '10.9.0');
   } finally { await rm(fixture.root, { recursive: true, force: true }); }
 });
@@ -310,4 +316,26 @@ test('existing 指定不存在的 Node 路径报告路径错误而不是版本�
       nodePath: join(fixture.root, 'missing-node'),
     }), /指定 Node 路径不存在或不可执行/);
   } finally { await rm(fixture.root, { recursive: true, force: true }); }
+});
+
+test('existing 模式拒绝不满足 dsh engines 的 Node 并提示新范围', { skip: posixOnly }, async () => {
+  const fixture = await createFixture('v24.21.0');
+  try {
+    const transport = makeTransport(fixture.home, fixture.fakeBin);
+    await assert.rejects(
+      inspectExistingNode(
+        { transport, paths: createRemotePaths(fixture.home) },
+        { nodePath: join(fixture.fakeBin, 'node') },
+      ),
+      (error: unknown) => {
+        assert.ok(error instanceof RemoteError);
+        assert.equal(error.code, 'EXEC_FAILED');
+        assert.match(error.message, /不满足 dsh 要求/);
+        assert.ok(error.message.includes('^24.22.3 || >=26.13.1'), error.message);
+        return true;
+      },
+    );
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
 });
