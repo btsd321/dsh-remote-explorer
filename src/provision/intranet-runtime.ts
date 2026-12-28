@@ -166,7 +166,7 @@ export function validateNodePath(raw: string): string | undefined {
 /**
  * 判断 Node 版本是否满足 dsh 引擎要求。
  *
- * dsh 0.4.0-rc.1 的 engines 为 `^24.22.3 || >=26.13.1`；Node 22/23/25 与
+ * 当前 dsh 的 engines 为 `^24.22.3 || >=26.13.1`；Node 22/23/25 与
  * 24.22.2 及以下都不在官方支持范围内，existing 模式要提前拒绝，稳定性由
  * 后续自检兜底。
  *

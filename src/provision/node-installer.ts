@@ -38,7 +38,7 @@ const log = createLogger('node-installer');
  * 这里保留一个具体版本仅作降级——严格离线无法查询发行站，直接用固定版本；
  * 在线解析失败时也用它兜底。用户可用 `--node-version` 覆盖。
  */
-export const DEFAULT_NODE_VERSION = 'v24.22.3';
+export const DEFAULT_NODE_VERSION = 'v24.23.0';
 
 /** 下载 tarball 的超时（毫秒）。P0 实测 29M 用了 2.9s，给足余量应对慢链路 */
 const DOWNLOAD_TIMEOUT_MS = 600_000;

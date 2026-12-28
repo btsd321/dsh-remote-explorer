@@ -60,7 +60,7 @@ const DEFAULT_PORT = 50_599;
  * 为什么复用 `provision/` 的实现而不是在这里写死一个版本号：沙箱宿主与远端引导
  * 选版本的口径必须一致，否则「本地冒烟通过、远端装的是另一个版本」这类偏差无从
  * 发现。写死版本号还会随 devDependencies 升级而悄悄过期——宿主低于 peer 下限
- * （`^0.4.0-rc.1`）时插件挂不上，只表现为「带 Cookie 的 ping 返回 404」，看不出
+ * （当前 `>=0.2.2-rc.2`）时插件挂不上，只表现为「带 Cookie 的 ping 返回 404」，看不出
  * 根因是宿主版本。
  *
  * @param explicit - `--dsh-version` 的显式值
@@ -414,6 +414,8 @@ async function bootWeb(options: DevOptions): Promise<BootResult> {
     cwd: REPO_ROOT,
     env: { ...process.env, DSH_HOME: SANDBOX_HOME },
     stdio: ['ignore', 'pipe', 'pipe'],
+    // Windows 下 --dsh-bin 通常是 .cmd shim，与 installPlugin 一样必须经 shell
+    shell: spec.useShell,
     // POSIX 下自成进程组，便于 killTree 整组回收
     detached: process.platform !== 'win32',
   });

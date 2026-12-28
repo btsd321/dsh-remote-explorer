@@ -11,7 +11,7 @@
 - **本机（客户端）**：Windows / Linux / macOS。Node.js v20.19+ 或 v22+ 与 pnpm 11+ 仅**源码运行方式**需要（开发环境默认 pnpm，`packageManager` 已钉版本）；release 包自带 Node 运行时。
 - **远端主机**：Linux 或 macOS（POSIX）；aarch64（arm64）与 x86_64 均可。远端无需预装 Node——工具会自动安装并自检。
 - **WSL（Windows Subsystem for Linux）**：Windows 平台额外支持 WSL2 发行版作为远程目标。在 WSL 内自动安装 dsh，通过 localhost forwarding 建立隧道，无需 SSH 配置。点击面板中的「WSL 会话」卡片即可使用；非 Windows 平台自动隐藏此入口。反向通道（远端窗口 handoff 交接与 LLM 凭据代理共用）支持 WSL2 两种网络模式——NAT 模式在回环之外额外绑定默认路由网关地址，mirrored 模式走共享回环——含网络模式自动探测与挂接后的反向链路自检。
-- **dsh 版本**：插件形态要求 dsh **^0.4.0-rc.1**，已用 **0.4.0-rc.1** 实测。面板样式由插件自身渲染（React `<style>` 元素），不依赖宿主新的样式通道。
+- **dsh 版本**：插件形态要求 dsh **>= 0.2.2-rc.2**（不设上限），已用 **0.4.0-rc.1** 实测。面板样式由插件自身渲染（React `<style>` 元素），不依赖宿主新的样式通道。
 - **SSH 认证**：私钥（`IdentityFile`，推荐）；无私钥时在交互式终端提示输入密码（不回显）；也可 `--password` 明文传入（有泄露风险，CLI 会警告）。
 - 主机来自 `~/.ssh/config` 的 `Host` 条目，或 `user@host[:port]` 直连（IPv6 需写进 config）。
 
@@ -312,7 +312,7 @@ pnpm exec tsx scripts/package.ts --os linux --arch arm64
 | `--os <os>` | 目标平台：`win32` / `linux` / `darwin`（默认当前平台） |
 | `--arch <arch>` | 目标架构：`x64` / `arm64`（默认当前架构） |
 | `--all` | 打全部五平台矩阵，忽略 `--os` / `--arch` |
-| `--node-version <版本>` | 打入的 Node 版本（默认 `v24.22.3`） |
+| `--node-version <版本>` | 打入的 Node 版本（默认 `v24.23.0`） |
 | `--mirror <镜像>` | Node 下载源：`npmmirror`（默认，国内可达）/ `official` / 自定义 URL 前缀 |
 | `--out-dir <目录>` | 产物目录（默认 `dist`） |
 | `--minify` | 压缩产物体积（默认关闭，保留可读堆栈） |

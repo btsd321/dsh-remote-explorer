@@ -72,14 +72,14 @@
     "yaml": "^2.9.1"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.3.0",
-    "@deepseek-ai/dsh-client-connection": "^0.4.0-rc.1",
-    "@deepseek-ai/dsh-client-locale": "^0.4.0-rc.1",
-    "@deepseek-ai/dsh-client-ui-renderer": "^0.4.0-rc.1",
-    "@deepseek-ai/dsh-commands": "^0.4.0-rc.1",
-    "@deepseek-ai/dsh-host-webserver": "^0.4.0-rc.1",
-    "@deepseek-ai/dsh-system-prompt": "^0.4.0-rc.1",
-    "@deepseek-ai/dsh-tools": "^0.4.0-rc.1"
+    "@deepseek-ai/cordis": "^4.0.1",
+    "@deepseek-ai/dsh-client-connection": ">=0.2.2-rc.2",
+    "@deepseek-ai/dsh-client-locale": ">=0.2.2-rc.2",
+    "@deepseek-ai/dsh-client-ui-renderer": ">=0.2.2-rc.2",
+    "@deepseek-ai/dsh-commands": ">=0.2.2-rc.2",
+    "@deepseek-ai/dsh-host-webserver": ">=0.2.2-rc.2",
+    "@deepseek-ai/dsh-system-prompt": ">=0.2.2-rc.2",
+    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.2"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh-client-connection": {
@@ -119,7 +119,7 @@
   },
   "engines": {
     "node": "^20.19.0 || >=22.0.0",
-    "dsh": "^0.4.0-rc.1"
+    "dsh": ">=0.2.2-rc.2"
   },
   "packageManager": "pnpm@11.7.0"
 }

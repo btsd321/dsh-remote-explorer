@@ -17,6 +17,8 @@
  * 7. package.json 版本必须与 cli/main.ts --version 输出串一致
  * 8. cordis.patch.yml 的 entry id 必须合法 kebab-case 且不是第三方占用的
  *    `dsh-remote`；entry name 必须等于包名
+ * 9. DSH 兼容声明不得设置上界（`<`）：具体 DSH 版本随宿主演进，靠
+ *    engines.dsh 下限保证可用 API；新增 `<` 上限会把未来可兼容版本拒之门外
  *
  * 用法：pnpm exec tsx scripts/check-plugin.ts（违规 → 退出码 1）
  */
@@ -215,7 +217,12 @@ function checkClientSide(pkgName: string, violations: Violation[]): void {
  * @param pkg - package.json 解析结果
  * @param violations - 违规收集器
  */
-function checkManifests(pkg: { name: string; version: string }, violations: Violation[]): void {
+function checkManifests(pkg: {
+  name: string;
+  version: string;
+  engines?: { dsh?: unknown };
+  peerDependencies?: Record<string, unknown>;
+}, violations: Violation[]): void {
   // 7. 版本号唯一来源为 package.json，cli/main.ts 运行时动态读取，无需静态校验
 
   // 8. cordis.patch.yml 的 entry id 与 name
@@ -241,6 +248,30 @@ function checkManifests(pkg: { name: string; version: string }, violations: Viol
       });
     }
   }
+
+  // 9. DSH 兼容声明不得设置上界：engines.dsh 与全部 @deepseek-ai/dsh* peer
+  // 都只约束下限（例如 >=0.2.2-rc.2），让 DSH 0.4/0.5 等可兼容版本能正常安装。
+  const dshRange = pkg.engines?.dsh;
+  if (typeof dshRange !== 'string') {
+    violations.push({
+      file: 'package.json',
+      message: 'engines.dsh 必须声明为无上限的 SemVer 范围（例如 >=0.2.2-rc.2）',
+    });
+  } else if (dshRange.includes('<')) {
+    violations.push({
+      file: 'package.json',
+      message: `engines.dsh='${dshRange}' 设置了上界（<）；请改为只约束下限的无上限范围`,
+    });
+  }
+  for (const [name, range] of Object.entries(pkg.peerDependencies ?? {})) {
+    if (name !== '@deepseek-ai/dsh' && !name.startsWith('@deepseek-ai/dsh-')) continue;
+    if (typeof range !== 'string' || range.includes('<')) {
+      violations.push({
+        file: 'package.json',
+        message: `${name} peer 范围 '${String(range)}' 设置了上界（<）；请改为只约束下限的无上限范围`,
+      });
+    }
+  }
 }
 
 /**
@@ -252,6 +283,8 @@ export function runChecks(): Violation[] {
   const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as {
     name: string;
     version: string;
+    engines?: { dsh?: unknown };
+    peerDependencies?: Record<string, unknown>;
   };
   const violations: Violation[] = [];
   checkHostSource(violations);
