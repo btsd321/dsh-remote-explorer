@@ -35,13 +35,16 @@ import {
 } from '../../src/provision/install-lock.ts';
 import { provision } from '../../src/provision/provisioner.ts';
 import { createRemotePaths } from '../../src/provision/remote-paths.ts';
+import { RemoteError } from '../../src/util/errors.ts';
 import type { ExecOptions, RemoteTransport } from '../../src/transport/types.ts';
 
 const exec = promisify(execFile);
 const posixOnly = process.platform === 'win32' ? '需要真实 POSIX shell 与符号链接' : false;
 
 /** 创建带 fake node/npm 的隔离 HOME。 */
-async function createFixture(): Promise<{ root: string; home: string; fakeBin: string }> {
+async function createFixture(
+  nodeVersion = 'v24.22.3',
+): Promise<{ root: string; home: string; fakeBin: string }> {
   const root = await mkdtemp(join(tmpdir(), 'intranet-runtime-'));
   const home = join(root, 'home');
   const fakeBin = join(root, 'fake-bin');
@@ -49,7 +52,7 @@ async function createFixture(): Promise<{ root: string; home: string; fakeBin: s
   await mkdir(fakeBin, { recursive: true });
 
   const node = `#!/bin/sh
-if [ "$1" = "-v" ]; then echo v24.22.3; exit 0; fi
+if [ "$1" = "-v" ]; then echo ${nodeVersion}; exit 0; fi
 exit 0
 `;
   const npm = `#!/bin/sh
@@ -313,4 +316,26 @@ test('existing 指定不存在的 Node 路径报告路径错误而不是版本�
       nodePath: join(fixture.root, 'missing-node'),
     }), /指定 Node 路径不存在或不可执行/);
   } finally { await rm(fixture.root, { recursive: true, force: true }); }
+});
+
+test('existing 模式拒绝不满足 dsh engines 的 Node 并提示新范围', { skip: posixOnly }, async () => {
+  const fixture = await createFixture('v24.21.0');
+  try {
+    const transport = makeTransport(fixture.home, fixture.fakeBin);
+    await assert.rejects(
+      inspectExistingNode(
+        { transport, paths: createRemotePaths(fixture.home) },
+        { nodePath: join(fixture.fakeBin, 'node') },
+      ),
+      (error: unknown) => {
+        assert.ok(error instanceof RemoteError);
+        assert.equal(error.code, 'EXEC_FAILED');
+        assert.match(error.message, /不满足 dsh 要求/);
+        assert.ok(error.message.includes('^24.22.3 || >=26.13.1'), error.message);
+        return true;
+      },
+    );
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
 });

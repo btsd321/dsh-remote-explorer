@@ -23,7 +23,7 @@ import { RemoteError } from '../util/errors.js';
 import { createLogger } from '../util/logger.js';
 import { quote } from '../util/shell-quote.js';
 import { writeRemoteTextFile } from '../transport/write-text.js';
-import { isDshCompatibleNodeVersion } from './dsh-installer.js';
+import { DSH_NODE_ENGINES_RANGE, isDshCompatibleNodeVersion } from './dsh-installer.js';
 import { assertNodeStable, checkNodeStability } from './probe.js';
 import { SESSION_PROFILE_NAME } from './profile-writer.js';
 import type { NodeInstallResult } from './node-installer.js';
@@ -253,7 +253,7 @@ export async function inspectExistingNode(
     throw new RemoteError(
       'EXEC_FAILED',
       `主机 ${transport.hostAlias} 的现有 Node ${nodeVersion || '(无输出)'} 不满足 dsh 要求`
-        + '（需要 ^24.22.3 或 >=26.13.1）；请升级 Node 或换用其他版本',
+        + `（需要 ${DSH_NODE_ENGINES_RANGE}）；请升级 Node 或换用其他版本`,
       { hostAlias: transport.hostAlias },
     );
   }
